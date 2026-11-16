@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Centralized design tokens calibrated from `docs/design/reference.png`.
 /// Never hardcode literal colors, radii, or shadows inside feature widgets.
