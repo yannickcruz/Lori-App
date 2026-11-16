@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/di/app_providers.dart';
+import 'core/theme/app_theme.dart';
+import 'features/about/about_screen.dart';
+import 'features/agenda/agenda_screen.dart';
+import 'features/chat/chat_screen.dart';
+import 'features/home/home_screen.dart';
+import 'features/models/models_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
+import 'features/settings/settings_screen.dart';
+import 'features/tasks/tasks_screen.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  LoriTheme.configureEdgeToEdge();
+  runApp(
+    const ProviderScope(
+      child: LoriApp(),
+    ),
+  );
+}
+
+final GoRouter _appRouter = GoRouter(
+  initialLocation: '/',
+  routes: [
+    GoRoute(
+      path: '/',
+      builder: (context, state) => const HomeScreen(),
+    ),
+    GoRoute(
+      path: '/chat',
+      builder: (context, state) => const ChatScreen(),
+    ),
+    GoRoute(
+      path: '/models',
+      builder: (context, state) => const ModelsScreen(),
+    ),
+    GoRoute(
+      path: '/agenda',
+      builder: (context, state) => const AgendaScreen(),
+    ),
+    GoRoute(
+      path: '/tasks',
+      builder: (context, state) => const TasksScreen(),
+    ),
+    GoRoute(
+      path: '/settings',
+      builder: (context, state) => const SettingsScreen(),
+    ),
+    GoRoute(
+      path: '/about',
+      builder: (context, state) => const AboutScreen(),
+    ),
+    GoRoute(
+      path: '/onboarding',
+      builder: (context, state) => const OnboardingScreen(),
+    ),
+  ],
+);
+
+class LoriApp extends ConsumerStatefulWidget {
+  const LoriApp({super.key});
+
+  @override
+  ConsumerState<LoriApp> createState() => _LoriAppState();
+}
+
+class _LoriAppState extends ConsumerState<LoriApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    // Phase 11 requirement: release model from RAM on memory pressure
+    ref.read(llmEngineProvider).unload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp.router(
+      title: 'Lori',
+      debugShowCheckedModeBanner: false,
+      theme: LoriTheme.darkTheme,
+      routerConfig: _appRouter,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('pt', 'BR'),
+      ],
+    );
+  }
+}

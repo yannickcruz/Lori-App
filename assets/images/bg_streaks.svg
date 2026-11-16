@@ -1,0 +1,11 @@
+<svg width="412" height="915" viewBox="0 0 412 915" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g opacity="0.06">
+    <path d="M-80 180L492 -120L492 -40L-80 260Z" fill="#22D3EE"/>
+    <path d="M-80 420L492 120L492 220L-80 520Z" fill="#22D3EE"/>
+    <path d="M-80 680L492 380L492 450L-80 750Z" fill="#22D3EE"/>
+    <path d="M-80 920L492 620L492 710L-80 1010Z" fill="#22D3EE"/>
+    <line x1="-50" y1="290" x2="460" y2="-10" stroke="#22D3EE" stroke-width="1.5"/>
+    <line x1="-50" y1="560" x2="460" y2="260" stroke="#22D3EE" stroke-width="1.5"/>
+    <line x1="-50" y1="810" x2="460" y2="510" stroke="#22D3EE" stroke-width="1.5"/>
+  </g>
+</svg>

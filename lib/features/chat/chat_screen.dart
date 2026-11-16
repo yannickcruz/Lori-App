@@ -1,0 +1,656 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../actions/pending_action.dart';
+import '../../actions/tools/lori_tools.dart';
+import '../../core/di/app_providers.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../core/theme/app_typography.dart';
+import '../../domain/chat_service.dart';
+import '../../domain/models/chat_models.dart';
+import '../shared_widgets/chat_widgets.dart';
+import '../shared_widgets/lori_scaffold.dart';
+import '../shared_widgets/shared_components.dart';
+
+class ChatScreen extends ConsumerStatefulWidget {
+  /// Optional initial messages for static/golden preview mode.
+  final List<ChatMessageRecord>? initialPreviewMessages;
+  final VoidCallback? onBackOverride;
+
+  const ChatScreen({
+    super.key,
+    this.initialPreviewMessages,
+    this.onBackOverride,
+  });
+
+  /// Exact conversation from `docs/design/reference.png` (Section 6 Fase 2 & 7.5).
+  static List<ChatMessageRecord> buildReferenceSampleMessages() {
+    final seedTime = DateTime(2026, 11, 16, 9, 41);
+    return [
+      ChatMessageRecord(
+        id: 1,
+        conversationId: 1,
+        role: MessageRole.user,
+        content: 'Definir um alarme para amanhã às 7 da manhã',
+        status: MessageStatus.done,
+        createdAt: seedTime,
+      ),
+      ChatMessageRecord(
+        id: 2,
+        conversationId: 1,
+        role: MessageRole.assistant,
+        content:
+            'Beleza! Vou configurar um alarme para amanhã, às 07:00.\n\n'
+            'Você gostaria de usar o som padrão do sistema?',
+        status: MessageStatus.done,
+        quickReplies: const ['✓ Sim', '✕ Não'],
+        pendingAction: const PendingAction(
+          tool: 'set_alarm',
+          step: 'confirm_sound',
+          args: {'hour': 7, 'minute': 0, 'dayLabel': 'amanhã'},
+        ),
+        createdAt: seedTime,
+      ),
+    ];
+  }
+
+  @override
+  ConsumerState<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends ConsumerState<ChatScreen> {
+  final TextEditingController _inputController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  int? _conversationId;
+  List<ChatMessageRecord> _messages = const [];
+  ChatStatus _chatStatus = ChatStatus.idle;
+  final bool _hasModelInstalled = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialPreviewMessages != null) {
+      _messages = widget.initialPreviewMessages!;
+    } else {
+      _messages = ChatScreen.buildReferenceSampleMessages();
+      _initConversationFromDb();
+    }
+  }
+
+  Future<void> _initConversationFromDb() async {
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final conv = await db.ensureReferenceSeedConversation();
+      final msgs = await db.getMessagesForConversation(conv.id);
+      if (!mounted) return;
+      setState(() {
+        _conversationId = conv.id;
+        _messages = msgs;
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  Future<void> _handleSendText(String text, {bool isQuickReply = false}) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+
+    if (!isQuickReply) {
+      _inputController.clear();
+    }
+
+    if (_conversationId == null) {
+      final db = ref.read(appDatabaseProvider);
+      final conv = await db.ensureReferenceSeedConversation();
+      _conversationId = conv.id;
+    }
+
+    final chatService = ref.read(chatServiceProvider);
+    await chatService.sendMessage(
+      conversationId: _conversationId!,
+      text: trimmed,
+      isQuickReply: isQuickReply,
+      onUpdate: (updatedMessages, status) {
+        if (!mounted) return;
+        setState(() {
+          _messages = updatedMessages;
+          _chatStatus = status;
+        });
+        _scrollToBottom();
+      },
+    );
+  }
+
+  Future<void> _startNewConversation() async {
+    final db = ref.read(appDatabaseProvider);
+    final activeModel =
+        await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+    final conv = await db.createConversation(
+      title: 'Nova conversa',
+      modelId: activeModel,
+    );
+    if (!mounted) return;
+    setState(() {
+      _conversationId = conv.id;
+      _messages = const [];
+    });
+  }
+
+  Future<void> _clearCurrentConversation() async {
+    if (_conversationId == null) return;
+    final db = ref.read(appDatabaseProvider);
+    await db.clearConversationMessages(_conversationId!);
+    if (!mounted) return;
+    setState(() {
+      _messages = const [];
+    });
+  }
+
+  Future<void> _showConversationHistorySheet() async {
+    final db = ref.read(appDatabaseProvider);
+    final conversations = await db.listConversations();
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: LoriTokens.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionTitle('HISTÓRICO DE CONVERSAS'),
+                const SizedBox(height: 12),
+                if (conversations.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      'Nenhuma conversa salva.',
+                      style: LoriTypography.messageBody,
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: conversations.length,
+                      separatorBuilder: (_, _) => const Divider(
+                        color: LoriTokens.borderSubtle,
+                        height: 1,
+                      ),
+                      itemBuilder: (_, index) {
+                        final item = conversations[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            item.title,
+                            style: LoriTypography.tileLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            DateFormat('dd/MM HH:mm').format(item.updatedAt),
+                            style: LoriTypography.messageTime,
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            color: LoriTokens.accent,
+                          ),
+                          onTap: () async {
+                            Navigator.of(ctx).pop();
+                            final msgs =
+                                await db.getMessagesForConversation(item.id);
+                            if (!mounted) return;
+                            setState(() {
+                              _conversationId = item.id;
+                              _messages = msgs;
+                            });
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showTimerBottomSheet() async {
+    int selectedMinutes = 5;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: LoriTokens.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SectionTitle('INICIAR TIMER'),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [1, 3, 5, 10, 15, 30].map((m) {
+                        final selected = selectedMinutes == m;
+                        return ChoiceChip(
+                          label: Text('$m min'),
+                          selected: selected,
+                          selectedColor: LoriTokens.accent.withValues(alpha: 0.25),
+                          backgroundColor: LoriTokens.surface,
+                          labelStyle: TextStyle(
+                            color: selected
+                                ? LoriTokens.accent
+                                : LoriTokens.textPrimary,
+                          ),
+                          onSelected: (_) =>
+                              setModalState(() => selectedMinutes = m),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 18),
+                    NeonOutlinedButton(
+                      label: 'Iniciar timer de $selectedMinutes min',
+                      icon: Icons.timer_outlined,
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _handleSendText('timer de $selectedMinutes minutos');
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showCalculatorBottomSheet() async {
+    final exprController = TextEditingController();
+    String? resultText;
+    const calc = CalculatorTool();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: LoriTokens.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.viewInsetsOf(ctx).bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionTitle('CALCULADORA RÁPIDA'),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: exprController,
+                    style: LoriTypography.messageBody,
+                    decoration: InputDecoration(
+                      hintText: 'Ex: 15% de 240 ou (45 * 3) + 10',
+                      hintStyle: LoriTypography.inputHint,
+                      filled: true,
+                      fillColor: LoriTokens.surfaceInputInner,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide:
+                            const BorderSide(color: LoriTokens.borderAccent),
+                      ),
+                    ),
+                    onChanged: (val) {
+                      setModalState(() {
+                        resultText = calc.evaluatePtBr(val);
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (resultText != null)
+                    Text(
+                      '= $resultText',
+                      style: LoriTypography.chatHeaderName.copyWith(fontSize: 24),
+                    ),
+                  const SizedBox(height: 12),
+                  NeonOutlinedButton(
+                    label: 'Enviar para o chat',
+                    icon: Icons.send_rounded,
+                    onPressed: () {
+                      final expr = exprController.text.trim();
+                      Navigator.of(ctx).pop();
+                      if (expr.isNotEmpty) {
+                        _handleSendText('quanto é $expr');
+                      }
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showMoreBottomSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: LoriTokens.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.add_comment_outlined, color: LoriTokens.accent),
+                title: const Text('Nova conversa', style: LoriTypography.tileLabel),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _startNewConversation();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.history_rounded, color: LoriTokens.accent),
+                title: const Text('Histórico', style: LoriTypography.tileLabel),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showConversationHistorySheet();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings_rounded, color: LoriTokens.accent),
+                title: const Text('Configurações', style: LoriTypography.tileLabel),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  context.push('/settings');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.info_outline_rounded, color: LoriTokens.accent),
+                title: const Text('Sobre o Lori', style: LoriTypography.tileLabel),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  context.push('/about');
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
+
+    return LoriScaffold(
+      body: Column(
+        children: [
+          // 1. Header
+          _buildHeader(context),
+          const Divider(
+            height: 1,
+            thickness: 1,
+            color: LoriTokens.borderSubtle,
+          ),
+
+          // 2. Message list
+          Expanded(
+            child: !_hasModelInstalled
+                ? _buildNoModelCta()
+                : ListView.separated(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LoriTokens.screenPaddingH,
+                      vertical: 16,
+                    ),
+                    itemCount: _messages.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 14),
+                    itemBuilder: (context, index) {
+                      final msg = _messages[index];
+                      final timeStr = DateFormat('HH:mm').format(msg.createdAt);
+                      return MessageBubble(
+                        content: msg.content,
+                        timeLabel: timeStr,
+                        isUser: msg.role == MessageRole.user,
+                        isRead: msg.status == MessageStatus.done,
+                        isTyping: _chatStatus == ChatStatus.generating &&
+                            index == _messages.length - 1 &&
+                            msg.role == MessageRole.assistant,
+                        quickReplies: msg.quickReplies,
+                        onQuickReplyTap: (reply) =>
+                            _handleSendText(reply, isQuickReply: true),
+                        onLongPress: () {
+                          Clipboard.setData(ClipboardData(text: msg.content));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Mensagem copiada!'),
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+
+          // 3. Input Bar + Bottom Shortcuts
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              LoriTokens.screenPaddingH,
+              6,
+              LoriTokens.screenPaddingH,
+              10,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ChatInputBar(
+                  controller: _inputController,
+                  isGenerating: _chatStatus == ChatStatus.generating,
+                  enabled: _hasModelInstalled,
+                  onSend: () => _handleSendText(_inputController.text),
+                  onStop: () => ref.read(chatServiceProvider).stopGeneration(),
+                  onEmojiTap: () {
+                    _inputController.text = '${_inputController.text}😊';
+                    _inputController.selection = TextSelection.fromPosition(
+                      TextPosition(offset: _inputController.text.length),
+                    );
+                  },
+                ),
+                if (!keyboardOpen) ...[
+                  const SizedBox(height: 10),
+                  QuickActionBar(
+                    onAgendaTap: () => context.push('/agenda'),
+                    onTasksTap: () => context.push('/tasks'),
+                    onTimerTap: _showTimerBottomSheet,
+                    onCalculatorTap: _showCalculatorBottomSheet,
+                    onMoreTap: _showMoreBottomSheet,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    final (Color dotColor, String statusText) = switch (_chatStatus) {
+      ChatStatus.loadingModel => (LoriTokens.warning, 'Carregando modelo…'),
+      ChatStatus.generating => (LoriTokens.accent, 'Digitando…'),
+      ChatStatus.error => (LoriTokens.danger, 'Erro na geração'),
+      ChatStatus.idle => _hasModelInstalled
+          ? (LoriTokens.success, 'Online • Modelo local')
+          : (LoriTokens.offlineDot, 'Sem modelo'),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: widget.onBackOverride ??
+                () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/');
+                  }
+                },
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              color: LoriTokens.accent,
+              size: 25,
+            ),
+            tooltip: 'Voltar',
+          ),
+          const SizedBox(width: 2),
+          const LoriAvatar(size: 50),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Lori', style: LoriTypography.chatHeaderName),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    StatusDot(color: dotColor, size: 8),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        statusText,
+                        style: LoriTypography.ctaSubtitle.copyWith(
+                          color: LoriTokens.textPrimary,
+                          fontSize: 13,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(
+              Icons.more_vert_rounded,
+              color: LoriTokens.textPrimary,
+            ),
+            color: LoriTokens.surfaceElevated,
+            onSelected: (value) {
+              switch (value) {
+                case 'new':
+                  _startNewConversation();
+                case 'history':
+                  _showConversationHistorySheet();
+                case 'models':
+                  context.push('/models');
+                case 'clear':
+                  _clearCurrentConversation();
+                case 'settings':
+                  context.push('/settings');
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'new', child: Text('Nova conversa')),
+              PopupMenuItem(value: 'history', child: Text('Histórico')),
+              PopupMenuItem(value: 'models', child: Text('Trocar modelo')),
+              PopupMenuItem(value: 'clear', child: Text('Limpar conversa')),
+              PopupMenuItem(value: 'settings', child: Text('Configurações')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoModelCta() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.memory_rounded,
+              color: LoriTokens.accent,
+              size: 48,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Nenhum modelo instalado',
+              style: LoriTypography.ctaTitle,
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Baixe um modelo compacto para conversar offline com a Lori.',
+              style: LoriTypography.ctaSubtitle,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            NeonOutlinedButton(
+              label: 'Escolher modelo',
+              onPressed: () => context.push('/models'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

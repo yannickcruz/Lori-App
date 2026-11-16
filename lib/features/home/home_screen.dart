@@ -1,0 +1,376 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/di/app_providers.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../core/theme/app_typography.dart';
+import '../../domain/models/catalog_model.dart';
+import '../shared_widgets/lori_card.dart';
+import '../shared_widgets/lori_scaffold.dart';
+import '../shared_widgets/model_summary_card.dart';
+import '../shared_widgets/shared_components.dart';
+
+class HomeScreen extends ConsumerStatefulWidget {
+  final VoidCallback? onOpenChat;
+  final VoidCallback? onOpenModels;
+  final VoidCallback? onOpenAgenda;
+  final VoidCallback? onOpenTasks;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenAbout;
+
+  const HomeScreen({
+    super.key,
+    this.onOpenChat,
+    this.onOpenModels,
+    this.onOpenAgenda,
+    this.onOpenTasks,
+    this.onOpenSettings,
+    this.onOpenAbout,
+  });
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  String _activeModelName = 'Qwen3 1.7B Q4_K_M';
+  String _activeSizeLabel = '1,05 GB';
+  int _activeMinRam = 3000;
+  int _activeContext = 4096;
+  String _activeLicense = 'Apache-2.0';
+  ModelSummaryState _modelState = ModelSummaryState.installed;
+  double _downloadProgress = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshActiveModelInfo();
+  }
+
+  Future<void> _refreshActiveModelInfo() async {
+    try {
+      final catalog = await ref.read(catalogRepositoryProvider).loadCatalog();
+      final db = ref.read(appDatabaseProvider);
+      final activeId = await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+      final model = catalog.models.firstWhere(
+        (m) => m.id == activeId,
+        orElse: () => catalog.models.first,
+      );
+      final installed = await db.getInstalledModel(model.id);
+
+      if (!mounted) return;
+      setState(() {
+        _activeModelName = model.displayName;
+        _activeSizeLabel = model.formattedSize;
+        _activeMinRam = model.minRamMb;
+        _activeContext = model.contextLength;
+        _activeLicense = model.license;
+        if (installed != null) {
+          _downloadProgress = installed.progress;
+          _modelState = switch (installed.status) {
+            InstalledModelStatus.ready => ModelSummaryState.installed,
+            InstalledModelStatus.downloading => ModelSummaryState.downloading,
+            InstalledModelStatus.paused => ModelSummaryState.downloading,
+            InstalledModelStatus.failed => ModelSummaryState.noneInstalled,
+          };
+        } else {
+          // Keep "Instalado" as default visual state per reference design
+          _modelState = ModelSummaryState.installed;
+        }
+      });
+    } catch (_) {}
+  }
+
+  void _navigateOrCall(VoidCallback? callback, String route) {
+    if (callback != null) {
+      callback();
+    } else {
+      context.push(route).then((_) => _refreshActiveModelInfo());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final engine = ref.watch(llmEngineProvider);
+
+    return LoriScaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxHeight < 700;
+          final heroHeight = isCompact ? 175.0 : 225.0;
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: LoriTokens.screenPaddingH,
+              vertical: 8,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 1. Hero Section
+                SizedBox(
+                  height: heroHeight,
+                  child: const _LoriHeroBanner(),
+                ),
+                const SizedBox(height: 8),
+
+                // 2. CTA Card "Conversar com a Lori"
+                LoriCard(
+                  onTap: () => _navigateOrCall(widget.onOpenChat, '/chat'),
+                  enableGlow: true,
+                  gradient: LoriTokens.heroCardGradient,
+                  borderRadius: LoriTokens.radiusCard,
+                  borderColor: LoriTokens.borderAccent,
+                  borderWidth: 1.5,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: LoriTokens.accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(
+                            color: LoriTokens.borderAccent,
+                            width: 1.1,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.sms_rounded,
+                          color: LoriTokens.accent,
+                          size: 27,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Conversar com a Lori',
+                              style: LoriTypography.ctaTitle,
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'Faça perguntas, peça ajuda ou execute ações no seu Android.',
+                              style: LoriTypography.ctaSubtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: LoriTokens.accent,
+                        size: 26,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // 3. Título "MODELO ATUAL"
+                const SectionTitle('MODELO ATUAL'),
+                const SizedBox(height: 8),
+
+                // 4. Card do modelo
+                ModelSummaryCard(
+                  modelName: _activeModelName,
+                  state: _modelState,
+                  downloadProgress: _downloadProgress,
+                  sizeLabel: _activeSizeLabel,
+                  minRamMb: _activeMinRam,
+                  contextLength: _activeContext,
+                  license: _activeLicense,
+                  measuredTokensPerSec: engine.lastTokensPerSecond,
+                  onActionTap: () =>
+                      _navigateOrCall(widget.onOpenModels, '/models'),
+                ),
+                const SizedBox(height: 16),
+
+                // 5. Título "FUNCIONALIDADES"
+                const SectionTitle('FUNCIONALIDADES'),
+                const SizedBox(height: 8),
+
+                // 6. Grade 2×2 de tiles
+                Row(
+                  children: [
+                    Expanded(
+                      child: FeatureTile(
+                        icon: Icons.calendar_month_outlined,
+                        label: 'Agenda e\nAlarmes',
+                        onTap: () =>
+                            _navigateOrCall(widget.onOpenAgenda, '/agenda'),
+                      ),
+                    ),
+                    const SizedBox(width: LoriTokens.gridSpacing),
+                    Expanded(
+                      child: FeatureTile(
+                        icon: Icons.check_box_rounded,
+                        label: 'Minhas Tarefas',
+                        onTap: () =>
+                            _navigateOrCall(widget.onOpenTasks, '/tasks'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: LoriTokens.gridSpacing),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FeatureTile(
+                        icon: Icons.settings_rounded,
+                        label: 'Configurações',
+                        onTap: () =>
+                            _navigateOrCall(widget.onOpenSettings, '/settings'),
+                      ),
+                    ),
+                    const SizedBox(width: LoriTokens.gridSpacing),
+                    Expanded(
+                      child: FeatureTile(
+                        icon: Icons.info_rounded,
+                        label: 'Sobre o Lori',
+                        onTap: () =>
+                            _navigateOrCall(widget.onOpenAbout, '/about'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // 7. Faixa de rodapé
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: LoriTokens.surface.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(LoriTokens.radiusFooter),
+                    border: Border.all(
+                      color: LoriTokens.borderSubtle,
+                      width: 1,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.bolt_rounded,
+                        color: LoriTokens.accent,
+                        size: 18,
+                      ),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Tudo funciona offline, no seu aparelho.',
+                          style: LoriTypography.footerText,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _LoriHeroBanner extends StatelessWidget {
+  const _LoriHeroBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Subtle glowing tech circle behind mascot
+        Positioned(
+          left: 8,
+          top: 8,
+          bottom: 4,
+          width: 185,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  LoriTokens.accent.withValues(alpha: 0.22),
+                  LoriTokens.bgGlow.withValues(alpha: 0.05),
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.65, 1.0],
+              ),
+              border: Border.all(
+                color: LoriTokens.borderSubtle,
+                width: 1,
+              ),
+            ),
+          ),
+        ),
+        // Mascot image on the left
+        Positioned(
+          left: 4,
+          top: 2,
+          bottom: 0,
+          width: 185,
+          child: Image.asset(
+            'assets/images/lori_hero.png',
+            fit: BoxFit.contain,
+            alignment: Alignment.bottomCenter,
+          ),
+        ),
+        // Wordmark + Slogan on the right
+        Positioned(
+          left: 154,
+          right: 0,
+          top: 8,
+          bottom: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 64),
+                  child: Image.asset(
+                    'assets/images/lori_wordmark.png',
+                    fit: BoxFit.contain,
+                    alignment: Alignment.centerLeft,
+                    errorBuilder: (_, _, _) => const Text(
+                      'Lori',
+                      style: TextStyle(
+                        fontFamily: LoriTypography.displayFamily,
+                        fontSize: 48,
+                        fontWeight: FontWeight.w700,
+                        fontStyle: FontStyle.italic,
+                        color: LoriTokens.accent,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'SUA ASSISTENTE LOCAL,\nSEMPRE COM VOCÊ',
+                style: LoriTypography.heroSlogan,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

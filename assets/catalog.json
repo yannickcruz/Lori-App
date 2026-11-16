@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-11-16",
+  "models": [
+    {
+      "id": "qwen3-1.7b-q4km",
+      "display_name": "Qwen3 1.7B Q4_K_M",
+      "repo": "Qwen/Qwen3-1.7B-GGUF",
+      "file": "Qwen3-1.7B-Q4_K_M.gguf",
+      "size_bytes": 1132462080,
+      "sha256": null,
+      "min_ram_mb": 3000,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "disable",
+      "description_pt": "Modelo padrão da Lori: bom equilíbrio entre qualidade e velocidade.",
+      "tags": ["padrão", "recomendado"]
+    },
+    {
+      "id": "qwen3-0.6b-q4km",
+      "display_name": "Qwen3 0.6B Q4_K_M",
+      "repo": "Qwen/Qwen3-0.6B-GGUF",
+      "file": "Qwen3-0.6B-Q4_K_M.gguf",
+      "size_bytes": 486539264,
+      "sha256": null,
+      "min_ram_mb": 1800,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "disable",
+      "description_pt": "Ultra leve e rápido, ideal para aparelhos com 3 a 4 GB de RAM.",
+      "tags": ["leve", "rápido"]
+    },
+    {
+      "id": "qwen2.5-1.5b-instruct-q4km",
+      "display_name": "Qwen2.5 1.5B Instruct Q4_K_M",
+      "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "size_bytes": 1117320704,
+      "sha256": null,
+      "min_ram_mb": 2600,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "chatml",
+      "thinking": "none",
+      "description_pt": "Excelente seguidor de instruções em português com baixo consumo de memória.",
+      "tags": ["estável", "instruções"]
+    },
+    {
+      "id": "llama-3.2-1b-instruct-q4km",
+      "display_name": "Llama 3.2 1B Instruct Q4_K_M",
+      "repo": "bartowski/Llama-3.2-1B-Instruct-GGUF",
+      "file": "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+      "size_bytes": 807654400,
+      "sha256": null,
+      "min_ram_mb": 2200,
+      "context_length": 4096,
+      "license": "Llama-3.2",
+      "gated": true,
+      "chat_template": "llama3",
+      "thinking": "none",
+      "description_pt": "Modelo compacto da Meta otimizado para dispositivos móveis.",
+      "tags": ["compacto", "meta"]
+    }
+  ]
+}
