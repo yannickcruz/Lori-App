@@ -7,6 +7,7 @@ import 'think_tag_filter.dart';
 /// and fallback when native libllama.so is not yet attached on host desktop.
 class FakeEngine implements LlmEngine {
   bool _loaded = false;
+  String? _loadedModelPath;
   bool _cancelled = false;
   double? _lastTps;
   final Duration tokenDelay;
@@ -21,6 +22,9 @@ class FakeEngine implements LlmEngine {
   bool get isLoaded => _loaded;
 
   @override
+  String? get loadedModelPath => _loadedModelPath;
+
+  @override
   double? get lastTokensPerSecond => _lastTps;
 
   @override
@@ -30,6 +34,7 @@ class FakeEngine implements LlmEngine {
     int? threads,
   }) async {
     _loaded = true;
+    _loadedModelPath = modelPath;
   }
 
   @override
@@ -109,5 +114,6 @@ class FakeEngine implements LlmEngine {
   Future<void> unload() async {
     _cancelled = true;
     _loaded = false;
+    _loadedModelPath = null;
   }
 }

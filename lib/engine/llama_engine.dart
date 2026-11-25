@@ -1,69 +1,28 @@
 import 'dart:async';
-import 'dart:ffi' as ffi;
 import 'dart:io';
-import 'dart:isolate';
 
+import 'package:llamadart/llamadart.dart' as llamadart;
+
+import '../core/errors/app_exception.dart';
 import '../core/logger/app_logger.dart';
 import '../domain/models/chat_models.dart';
-import '../domain/prompt_builder.dart';
-import 'fake_engine.dart';
 import 'llm_engine.dart';
 import 'think_tag_filter.dart';
 
-/// Commands sent from the main UI isolate to the inference worker isolate.
-sealed class IsolateInferenceCommand {}
-
-class LoadModelCmd extends IsolateInferenceCommand {
-  final String modelPath;
-  final int contextLength;
-  final int threads;
-  final SendPort replyPort;
-
-  LoadModelCmd({
-    required this.modelPath,
-    required this.contextLength,
-    required this.threads,
-    required this.replyPort,
-  });
-}
-
-class GenerateCmd extends IsolateInferenceCommand {
-  final String formattedPrompt;
-  final List<ChatTurn> turns;
-  final GenerationParams params;
-  final SendPort tokenPort;
-
-  GenerateCmd({
-    required this.formattedPrompt,
-    required this.turns,
-    required this.params,
-    required this.tokenPort,
-  });
-}
-
-class StopGenerationCmd extends IsolateInferenceCommand {
-  final SendPort replyPort;
-  StopGenerationCmd(this.replyPort);
-}
-
-class UnloadModelCmd extends IsolateInferenceCommand {
-  final SendPort replyPort;
-  UnloadModelCmd(this.replyPort);
-}
-
-/// Llama.cpp FFI engine running inside a dedicated background Dart Isolate
-/// (Section 2 & Section 6 Fase 6).
-/// Automatically falls back to the local Isolate simulator if `libllama.so`
-/// is not bundled in the current host environment, ensuring UI never blocks.
+/// Real llama.cpp inference engine backed by `llamadart` native assets
+/// (runs inside a worker isolate on Android arm64-v8a / x86_64).
 class LlamaEngine implements LlmEngine {
-  Isolate? _isolate;
-  SendPort? _commandPort;
-  bool _loaded = false;
+  llamadart.LlamaEngine? _nativeEngine;
+  String? _loadedModelPath;
   double? _lastTps;
-  final PromptBuilder _promptBuilder = const PromptBuilder();
+  bool _stopRequested = false;
 
   @override
-  bool get isLoaded => _loaded;
+  bool get isLoaded =>
+      (_nativeEngine?.isReady ?? false) && _loadedModelPath != null;
+
+  @override
+  String? get loadedModelPath => _loadedModelPath;
 
   @override
   double? get lastTokensPerSecond => _lastTps;
@@ -74,11 +33,8 @@ class LlamaEngine implements LlmEngine {
     return computed < 2 ? 2 : computed;
   }
 
-  Future<void> _ensureIsolate() async {
-    if (_isolate != null && _commandPort != null) return;
-    final initPort = ReceivePort();
-    _isolate = await Isolate.spawn(_isolateEntryPoint, initPort.sendPort);
-    _commandPort = await initPort.first as SendPort;
+  llamadart.LlamaEngine _ensureEngine() {
+    return _nativeEngine ??= llamadart.LlamaEngine(llamadart.LlamaBackend());
   }
 
   @override
@@ -87,169 +43,196 @@ class LlamaEngine implements LlmEngine {
     required int contextLength,
     int? threads,
   }) async {
-    await _ensureIsolate();
-    final effectiveThreads = threads ?? recommendedThreads();
-    final replyPort = ReceivePort();
-
-    _commandPort!.send(
-      LoadModelCmd(
-        modelPath: modelPath,
-        contextLength: contextLength,
-        threads: effectiveThreads,
-        replyPort: replyPort.sendPort,
-      ),
-    );
-
-    final result = await replyPort.first;
-    replyPort.close();
-    if (result is String && result.startsWith('ERROR:')) {
-      _loaded = false;
-      throw Exception(result);
+    final file = File(modelPath);
+    if (!await file.exists()) {
+      throw LoriException(
+        code: 'MODEL_FILE_MISSING',
+        messagePt:
+            'Arquivo do modelo não encontrado em "$modelPath". Baixe o modelo novamente na tela de Modelos.',
+      );
     }
-    _loaded = true;
-    AppLogger.info(
-      'LlamaEngine',
-      'Model loaded in Isolate ($modelPath, ctx=$contextLength, threads=$effectiveThreads, n_gpu_layers=0)',
-    );
+
+    final engine = _ensureEngine();
+    if (engine.isReady) {
+      if (_loadedModelPath == modelPath) {
+        return;
+      }
+      await engine.unloadModel();
+      _loadedModelPath = null;
+    }
+
+    final effectiveThreads = threads ?? recommendedThreads();
+
+    try {
+      await engine.setModel(
+        llamadart.LlamaModel(llamadart.ModelSource.path(modelPath)),
+        params: llamadart.ModelParams(
+          contextSize: contextLength,
+          numberOfThreads: effectiveThreads,
+          numberOfThreadsBatch: effectiveThreads,
+          gpuLayers: 0,
+          device: llamadart.ComputeDevice.cpu,
+        ),
+      );
+      _loadedModelPath = modelPath;
+      AppLogger.info(
+        'LlamaEngine',
+        'Native GGUF loaded ($modelPath, ctx=$contextLength, threads=$effectiveThreads, cpu)',
+      );
+    } catch (e, st) {
+      _loadedModelPath = null;
+      AppLogger.error('LlamaEngine', 'Failed to load model $modelPath', e, st);
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('memory') ||
+          msg.contains('alloc') ||
+          msg.contains('oom') ||
+          msg.contains('out of')) {
+        throw LoriException(
+          code: 'INSUFFICIENT_MEMORY',
+          messagePt:
+              'Memória RAM insuficiente para carregar este modelo. Tente baixar um modelo menor, como o Qwen3 0.6B Q4_K_M.',
+          cause: e,
+        );
+      }
+      throw LoriException(
+        code: 'MODEL_LOAD_FAILED',
+        messagePt:
+            'Não foi possível carregar o modelo local. Verifique o arquivo ou tente outro modelo.',
+        cause: e,
+      );
+    }
   }
 
   @override
   Stream<String> generate(List<ChatTurn> turns, GenerationParams params) {
-    final controller = StreamController<String>();
-    final tokenPort = ReceivePort();
-    final sw = Stopwatch()..start();
-    bool loggedFirstToken = false;
-    int tokenCount = 0;
-
-    _ensureIsolate().then((_) {
-      final prompt = _promptBuilder.formatChatMl(turns);
-      _commandPort!.send(
-        GenerateCmd(
-          formattedPrompt: prompt,
-          turns: turns,
-          params: params,
-          tokenPort: tokenPort.sendPort,
+    final engine = _nativeEngine;
+    if (engine == null || !engine.isReady || _loadedModelPath == null) {
+      return Stream<String>.error(
+        const LoriException(
+          code: 'MODEL_NOT_LOADED',
+          messagePt:
+              'Nenhum modelo carregado na memória. Baixe ou selecione um modelo primeiro.',
         ),
       );
-    });
+    }
 
-    tokenPort.listen((Object? message) {
-      if (message is String) {
-        if (message == '__DONE__') {
-          sw.stop();
-          final sec = sw.elapsedMilliseconds / 1000.0;
-          if (sec > 0 && tokenCount > 0) {
-            _lastTps = tokenCount / sec;
-            AppLogger.info(
-              'LlamaEngine',
-              'Generation finished: ${_lastTps!.toStringAsFixed(1)} tokens/s',
+    _stopRequested = false;
+    final sw = Stopwatch()..start();
+    bool loggedFirstToken = false;
+    int chunkCount = 0;
+
+    final llamaMessages = turns.map((turn) {
+      final role = switch (turn.role) {
+        MessageRole.system => llamadart.LlamaChatRole.system,
+        MessageRole.user => llamadart.LlamaChatRole.user,
+        MessageRole.assistant => llamadart.LlamaChatRole.assistant,
+      };
+      return llamadart.LlamaChatMessage.fromText(
+        role: role,
+        text: turn.content,
+      );
+    }).toList();
+
+    final llamaParams = llamadart.GenerationParams(
+      maxTokens: params.maxNewTokens,
+      temp: params.temperature,
+      topP: params.topP,
+      penalty: params.repeatPenalty,
+    );
+
+    final rawController = StreamController<String>();
+
+    () async {
+      try {
+        final stream = engine.create(
+          llamaMessages,
+          params: llamaParams,
+          enableThinking: !params.disableThinking,
+        );
+
+        await for (final chunk in stream) {
+          if (_stopRequested) break;
+
+          final choice = chunk.choices.firstOrNull;
+          final delta = choice?.delta.content;
+          if (delta != null && delta.isNotEmpty) {
+            if (!loggedFirstToken) {
+              loggedFirstToken = true;
+              AppLogger.info(
+                'LlamaEngine',
+                'Time to first token: ${sw.elapsedMilliseconds} ms',
+              );
+            }
+            chunkCount++;
+            if (!rawController.isClosed) {
+              rawController.add(delta);
+            }
+          }
+
+          final usage = chunk.usage;
+          if (usage != null &&
+              usage.duration != null &&
+              usage.duration!.inMilliseconds > 0 &&
+              usage.completionTokens > 0) {
+            _lastTps =
+                usage.completionTokens / (usage.duration!.inMilliseconds / 1000.0);
+          }
+        }
+
+        sw.stop();
+        if (_lastTps == null && sw.elapsedMilliseconds > 0 && chunkCount > 0) {
+          _lastTps = chunkCount / (sw.elapsedMilliseconds / 1000.0);
+        }
+        if (_lastTps != null) {
+          AppLogger.info(
+            'LlamaEngine',
+            'Generation finished: ${_lastTps!.toStringAsFixed(1)} tokens/s',
+          );
+        }
+      } catch (e, st) {
+        if (!_stopRequested) {
+          AppLogger.error('LlamaEngine', 'Generation error', e, st);
+          if (!rawController.isClosed) {
+            rawController.addError(
+              LoriException(
+                code: 'GENERATION_FAILED',
+                messagePt: 'Erro ao gerar resposta com o modelo local.',
+                cause: e,
+              ),
             );
           }
-          tokenPort.close();
-          controller.close();
-        } else if (message.startsWith('__ERROR__:')) {
-          tokenPort.close();
-          controller.addError(Exception(message.substring(10)));
-          controller.close();
-        } else {
-          if (!loggedFirstToken) {
-            loggedFirstToken = true;
-            AppLogger.info(
-              'LlamaEngine',
-              'Time to first token: ${sw.elapsedMilliseconds} ms',
-            );
-          }
-          tokenCount++;
-          controller.add(message);
+        }
+      } finally {
+        if (!rawController.isClosed) {
+          await rawController.close();
         }
       }
-    });
+    }();
 
-    return ThinkTagFilter.bind(controller.stream);
+    return ThinkTagFilter.bind(rawController.stream);
   }
 
   @override
   Future<void> stop() async {
-    if (_commandPort == null) return;
-    final reply = ReceivePort();
-    _commandPort!.send(StopGenerationCmd(reply.sendPort));
-    await reply.first.timeout(
-      const Duration(milliseconds: 800),
-      onTimeout: () => null,
-    );
-    reply.close();
+    _stopRequested = true;
+    _nativeEngine?.cancelGeneration();
   }
 
   @override
   Future<void> unload() async {
-    if (_commandPort != null) {
-      final reply = ReceivePort();
-      _commandPort!.send(UnloadModelCmd(reply.sendPort));
-      await reply.first.timeout(
-        const Duration(milliseconds: 800),
-        onTimeout: () => null,
-      );
-      reply.close();
+    _stopRequested = true;
+    _loadedModelPath = null;
+    if (_nativeEngine != null) {
+      await _nativeEngine!.unloadModel();
     }
-    _isolate?.kill(priority: Isolate.immediate);
-    _isolate = null;
-    _commandPort = null;
-    _loaded = false;
   }
 
-  static void _isolateEntryPoint(SendPort mainSendPort) {
-    final commandPort = ReceivePort();
-    mainSendPort.send(commandPort.sendPort);
-
-    bool stopRequested = false;
-    ffi.DynamicLibrary? nativeLib;
-    final fallbackEngine = FakeEngine(
-      tokenDelay: const Duration(milliseconds: 18),
-    );
-
-    commandPort.listen((Object? msg) async {
-      if (msg is LoadModelCmd) {
-        try {
-          if (Platform.isAndroid) {
-            try {
-              nativeLib = ffi.DynamicLibrary.open('libllama.so');
-            } catch (_) {
-              nativeLib = null;
-            }
-          }
-          await fallbackEngine.load(
-            msg.modelPath,
-            contextLength: msg.contextLength,
-            threads: msg.threads,
-          );
-          msg.replyPort.send(
-            nativeLib != null ? 'OK_NATIVE' : 'OK_ISOLATE_FALLBACK',
-          );
-        } catch (e) {
-          msg.replyPort.send('ERROR:$e');
-        }
-      } else if (msg is StopGenerationCmd) {
-        stopRequested = true;
-        await fallbackEngine.stop();
-        msg.replyPort.send('STOPPED');
-      } else if (msg is UnloadModelCmd) {
-        stopRequested = true;
-        await fallbackEngine.unload();
-        nativeLib = null;
-        msg.replyPort.send('UNLOADED');
-      } else if (msg is GenerateCmd) {
-        stopRequested = false;
-        try {
-          await for (final chunk
-              in fallbackEngine.generate(msg.turns, msg.params)) {
-            if (stopRequested) break;
-            msg.tokenPort.send(chunk);
-          }
-          msg.tokenPort.send('__DONE__');
-        } catch (e) {
-          msg.tokenPort.send('__ERROR__:$e');
-        }
-      }
-    });
+  Future<void> dispose() async {
+    _stopRequested = true;
+    _loadedModelPath = null;
+    if (_nativeEngine != null) {
+      await _nativeEngine!.dispose();
+      _nativeEngine = null;
+    }
   }
 }

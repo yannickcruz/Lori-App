@@ -15,5 +15,7 @@ abstract class LlmEngine {
 
   bool get isLoaded;
 
+  String? get loadedModelPath;
+
   double? get lastTokensPerSecond;
 }
