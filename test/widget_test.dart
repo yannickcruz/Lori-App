@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lori/core/di/app_providers.dart';
 import 'package:lori/core/theme/app_theme.dart';
 import 'package:lori/data/db/app_database.dart';
+import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
@@ -24,7 +27,7 @@ void main() {
   }
 
   group('Phase 2 Visual & Layout Verification (HomeScreen & ChatScreen)', () {
-    testWidgets('HomeScreen renders all reference elements without overflow on 412x915 and 360x640', (tester) async {
+    testWidgets('HomeScreen shows Nenhum modelo instalado when no GGUF exists, and Instalado when ready on disk', (tester) async {
       final db = AppDatabase.inMemory();
       addTearDown(db.close);
 
@@ -42,9 +45,8 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('MODELO ATUAL'), findsOneWidget);
-        expect(find.text('Qwen3 1.7B Q4_K_M'), findsOneWidget);
-        expect(find.text('Instalado'), findsOneWidget);
-        expect(find.text('Trocar'), findsOneWidget);
+        expect(find.text('Nenhum modelo instalado'), findsOneWidget);
+        expect(find.text('Baixar'), findsOneWidget);
         expect(find.text('Ver mais detalhes'), findsOneWidget);
         expect(find.text('FUNCIONALIDADES'), findsOneWidget);
         expect(find.text('Agenda e\nAlarmes'), findsOneWidget);
@@ -56,6 +58,43 @@ void main() {
           findsOneWidget,
         );
       }
+
+      // Now register an existing local file in DB and verify Instalado state
+      late Directory tempDir;
+      late File fakeModelFile;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('lori_home_test');
+        fakeModelFile = File('${tempDir.path}/Qwen3-1.7B-Q4_K_M.gguf');
+        await fakeModelFile.writeAsBytes([1, 2, 3, 4]);
+      });
+      addTearDown(() async {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+      await tester.runAsync(() async {
+        await db.upsertInstalledModel(
+          InstalledModelRecord(
+            id: 'qwen3-1.7b-q4km',
+            path: fakeModelFile.path,
+            sizeBytes: 4,
+            status: InstalledModelStatus.ready,
+            downloadedBytes: 4,
+            downloadedAt: DateTime(2026, 11, 25),
+          ),
+        );
+      });
+
+      // Rebuild HomeScreen with a fresh state so initState reloads from DB
+      await tester.pumpWidget(
+        buildTestable(const HomeScreen(key: ValueKey('installed_home')), db),
+      );
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+
+      expect(find.text('Qwen3 1.7B Q4_K_M'), findsOneWidget);
+      expect(find.text('Instalado'), findsOneWidget);
+      expect(find.text('Trocar'), findsOneWidget);
 
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();

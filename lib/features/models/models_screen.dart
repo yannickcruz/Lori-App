@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,6 +24,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   ModelCatalog? _catalog;
   DeviceSpecs? _specs;
   Map<String, InstalledModelRecord> _installed = {};
+  Set<String> _existingModelIds = {};
   String _activeModelId = 'qwen3-1.7b-q4km';
   final Map<String, double> _downloadProgress = {};
 
@@ -39,12 +42,20 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     final installedList = await db.listInstalledModels();
     final activeId =
         await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+    final existingIds = <String>{};
+    for (final rec in installedList) {
+      if (rec.status == InstalledModelStatus.ready &&
+          await File(rec.path).exists()) {
+        existingIds.add(rec.id);
+      }
+    }
 
     if (!mounted) return;
     setState(() {
       _catalog = catalog;
       _specs = specs;
       _installed = {for (final m in installedList) m.id: m};
+      _existingModelIds = existingIds;
       _activeModelId = activeId;
     });
   }
@@ -91,6 +102,9 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   }
 
   Future<void> _deleteModel(CatalogModel model) async {
+    if (model.id == _activeModelId) {
+      await ref.read(llmEngineProvider).unload();
+    }
     await ref
         .read(modelManagerProvider)
         .cancelAndDeleteModel(model.id, model.file);
@@ -147,10 +161,11 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     required ModelCompatibility compat,
   }) {
     final installed = _installed[model.id];
-    final isReady = installed?.status == InstalledModelStatus.ready ||
-        model.id == _activeModelId;
-    final isActive = model.id == _activeModelId;
+    final isReady = installed?.status == InstalledModelStatus.ready &&
+        _existingModelIds.contains(model.id);
+    final isActive = isReady && model.id == _activeModelId;
     final progress = _downloadProgress[model.id];
+    final isEmulatorFriendly = model.id == 'qwen3-0.6b-q4km';
 
     return LoriCard(
       enableGlow: isActive,
@@ -205,6 +220,11 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                 _buildBadge(
                   'Recomendado para seu aparelho',
                   LoriTokens.success,
+                ),
+              if (isEmulatorFriendly)
+                _buildBadge(
+                  'Rápido p/ emulador / 4 GB',
+                  LoriTokens.accent,
                 ),
               if (model.gated)
                 _buildBadge('Requer Token HF', LoriTokens.warning),

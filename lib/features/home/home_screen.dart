@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -39,7 +41,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _activeMinRam = 3000;
   int _activeContext = 4096;
   String _activeLicense = 'Apache-2.0';
-  ModelSummaryState _modelState = ModelSummaryState.installed;
+  ModelSummaryState _modelState = ModelSummaryState.noneInstalled;
   double _downloadProgress = 0.0;
 
   @override
@@ -52,12 +54,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       final catalog = await ref.read(catalogRepositoryProvider).loadCatalog();
       final db = ref.read(appDatabaseProvider);
-      final activeId = await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+      final activeId =
+          await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
       final model = catalog.models.firstWhere(
         (m) => m.id == activeId,
         orElse: () => catalog.models.first,
       );
       final installed = await db.getInstalledModel(model.id);
+      final fileExists =
+          installed != null && File(installed.path).existsSync();
 
       if (!mounted) return;
       setState(() {
@@ -66,17 +71,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _activeMinRam = model.minRamMb;
         _activeContext = model.contextLength;
         _activeLicense = model.license;
-        if (installed != null) {
-          _downloadProgress = installed.progress;
-          _modelState = switch (installed.status) {
-            InstalledModelStatus.ready => ModelSummaryState.installed,
-            InstalledModelStatus.downloading => ModelSummaryState.downloading,
-            InstalledModelStatus.paused => ModelSummaryState.downloading,
-            InstalledModelStatus.failed => ModelSummaryState.noneInstalled,
-          };
-        } else {
-          // Keep "Instalado" as default visual state per reference design
+        if (installed != null &&
+            installed.status == InstalledModelStatus.ready &&
+            fileExists) {
+          _downloadProgress = 1.0;
           _modelState = ModelSummaryState.installed;
+        } else if (installed != null &&
+            (installed.status == InstalledModelStatus.downloading ||
+                installed.status == InstalledModelStatus.paused)) {
+          _downloadProgress = installed.progress;
+          _modelState = ModelSummaryState.downloading;
+        } else {
+          _downloadProgress = 0.0;
+          _modelState = ModelSummaryState.noneInstalled;
         }
       });
     } catch (_) {}
