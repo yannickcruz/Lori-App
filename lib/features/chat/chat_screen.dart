@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import '../../core/di/app_providers.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../domain/chat_service.dart';
+import '../../domain/models/catalog_model.dart';
 import '../../domain/models/chat_models.dart';
 import '../shared_widgets/chat_widgets.dart';
 import '../shared_widgets/lori_scaffold.dart';
@@ -68,13 +71,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   int? _conversationId;
   List<ChatMessageRecord> _messages = const [];
   ChatStatus _chatStatus = ChatStatus.idle;
-  final bool _hasModelInstalled = true;
+  bool _hasModelInstalled = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.initialPreviewMessages != null) {
       _messages = widget.initialPreviewMessages!;
+      _hasModelInstalled = true;
     } else {
       _messages = ChatScreen.buildReferenceSampleMessages();
       _initConversationFromDb();
@@ -91,6 +95,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _conversationId = conv.id;
         _messages = msgs;
       });
+      await _refreshModelStateAndPreload();
+    } catch (_) {}
+  }
+
+  Future<void> _refreshModelStateAndPreload() async {
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final activeId =
+          await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+      final installed = await db.getInstalledModel(activeId);
+      final readyOnDisk = installed != null &&
+          installed.status == InstalledModelStatus.ready &&
+          File(installed.path).existsSync();
+
+      if (!mounted) return;
+      setState(() {
+        _hasModelInstalled = readyOnDisk;
+      });
+
+      if (readyOnDisk) {
+        final chatService = ref.read(chatServiceProvider);
+        final err = await chatService.ensureActiveModelLoaded(
+          onStatusChange: (status) {
+            if (!mounted) return;
+            setState(() => _chatStatus = status);
+          },
+        );
+        if (!mounted) return;
+        if (err != null) {
+          setState(() => _chatStatus = ChatStatus.error);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(err)),
+          );
+        } else {
+          setState(() => _chatStatus = ChatStatus.idle);
+        }
+      }
     } catch (_) {}
   }
 
@@ -446,9 +487,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             color: LoriTokens.borderSubtle,
           ),
 
-          // 2. Message list
+          // 2. Discrete banner if no GGUF model is downloaded yet
+          if (!_hasModelInstalled) _buildNoModelBanner(),
+
+          // 3. Message list
           Expanded(
-            child: !_hasModelInstalled
+            child: (!_hasModelInstalled && _messages.isEmpty)
                 ? _buildNoModelCta()
                 : ListView.separated(
                     controller: _scrollController,
@@ -486,7 +530,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
           ),
 
-          // 3. Input Bar + Bottom Shortcuts
+          // 4. Input Bar + Bottom Shortcuts
           Padding(
             padding: const EdgeInsets.fromLTRB(
               LoriTokens.screenPaddingH,
@@ -500,7 +544,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ChatInputBar(
                   controller: _inputController,
                   isGenerating: _chatStatus == ChatStatus.generating,
-                  enabled: _hasModelInstalled,
+                  enabled: _chatStatus != ChatStatus.loadingModel,
                   onSend: () => _handleSendText(_inputController.text),
                   onStop: () => ref.read(chatServiceProvider).stopGeneration(),
                   onEmojiTap: () {
@@ -600,7 +644,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 case 'history':
                   _showConversationHistorySheet();
                 case 'models':
-                  context.push('/models');
+                  context
+                      .push('/models')
+                      .then((_) => _refreshModelStateAndPreload());
                 case 'clear':
                   _clearCurrentConversation();
                 case 'settings':
@@ -614,6 +660,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               PopupMenuItem(value: 'clear', child: Text('Limpar conversa')),
               PopupMenuItem(value: 'settings', child: Text('Configurações')),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoModelBanner() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: LoriTokens.surface.withValues(alpha: 0.9),
+        border: const Border(
+          bottom: BorderSide(color: LoriTokens.borderSubtle),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.download_for_offline_outlined,
+            color: LoriTokens.accent,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Sem modelo GGUF instalado. Ações rápidas funcionam; baixe um modelo para conversar.',
+              style: LoriTypography.messageTime.copyWith(
+                color: LoriTokens.accentSoft,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          NeonOutlinedButton(
+            label: 'Baixar',
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            onPressed: () => context
+                .push('/models')
+                .then((_) => _refreshModelStateAndPreload()),
           ),
         ],
       ),
@@ -646,7 +732,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             const SizedBox(height: 16),
             NeonOutlinedButton(
               label: 'Escolher modelo',
-              onPressed: () => context.push('/models'),
+              onPressed: () => context
+                  .push('/models')
+                  .then((_) => _refreshModelStateAndPreload()),
             ),
           ],
         ),

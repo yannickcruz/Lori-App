@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:io';
+
 import '../actions/action_router.dart';
+import '../core/errors/app_exception.dart';
 import '../data/db/app_database.dart';
 import '../engine/llm_engine.dart';
+import 'models/catalog_model.dart';
 import 'models/chat_models.dart';
 import 'persona/persona_provider.dart';
 import 'prompt_builder.dart';
@@ -21,6 +25,7 @@ class ChatService {
 
   ChatStatus _status = ChatStatus.idle;
   bool _isBusy = false;
+  bool _stopRequested = false;
 
   ChatService({
     required this.db,
@@ -30,6 +35,50 @@ class ChatService {
   }) : promptBuilder = promptBuilder ?? const PromptBuilder();
 
   ChatStatus get status => _status;
+
+  /// Ensures the active installed GGUF model is loaded in memory.
+  /// Returns `null` when ready, or a user-facing error message in Portuguese.
+  Future<String?> ensureActiveModelLoaded({
+    int? contextLength,
+    void Function(ChatStatus status)? onStatusChange,
+  }) async {
+    final activeId =
+        await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+    final installed = await db.getInstalledModel(activeId);
+    final fileExists =
+        installed != null && File(installed.path).existsSync();
+
+    if (installed == null ||
+        installed.status != InstalledModelStatus.ready ||
+        !fileExists) {
+      return 'Nenhum modelo local instalado. Abra o menu ⋮ → "Trocar modelo" (ou volte à tela inicial) para baixar um modelo GGUF antes de conversar.';
+    }
+
+    if (engine.isLoaded && engine.loadedModelPath == installed.path) {
+      return null;
+    }
+
+    final ctx = contextLength ??
+        (int.tryParse(await db.getSetting('context_length') ?? '') ?? 4096);
+
+    _status = ChatStatus.loadingModel;
+    onStatusChange?.call(_status);
+
+    try {
+      await engine.load(installed.path, contextLength: ctx);
+      _status = ChatStatus.idle;
+      onStatusChange?.call(_status);
+      return null;
+    } on LoriException catch (e) {
+      _status = ChatStatus.error;
+      onStatusChange?.call(_status);
+      return e.messagePt;
+    } catch (e) {
+      _status = ChatStatus.error;
+      onStatusChange?.call(_status);
+      return 'Erro ao carregar o modelo local: $e';
+    }
+  }
 
   /// Sends a user message or resolves a Quick Reply chip in the conversation.
   /// Returns the updated list of messages in the conversation via callback.
@@ -42,6 +91,7 @@ class ChatService {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _isBusy) return;
     _isBusy = true;
+    _stopRequested = false;
 
     try {
       final history = await db.getMessagesForConversation(conversationId);
@@ -135,8 +185,7 @@ class ChatService {
         return;
       }
 
-      // 3. Free conversation via LLM Engine (with PersonaProvider + sliding window)
-      _status = ChatStatus.generating;
+      // 3. Free conversation via real LLM Engine (load active model if needed)
       final customPersona = await db.getSetting('custom_persona');
       final temp =
           double.tryParse(await db.getSetting('temperature') ?? '') ?? 0.6;
@@ -144,6 +193,28 @@ class ChatService {
           int.tryParse(await db.getSetting('context_length') ?? '') ?? 4096;
       final maxNew =
           int.tryParse(await db.getSetting('max_new_tokens') ?? '') ?? 512;
+
+      final loadError = await ensureActiveModelLoaded(
+        contextLength: maxCtx,
+        onStatusChange: (s) async {
+          _status = s;
+          await notifyUi();
+        },
+      );
+      if (loadError != null) {
+        await db.insertMessage(
+          conversationId: conversationId,
+          role: MessageRole.assistant,
+          content: loadError,
+          status: MessageStatus.error,
+        );
+        await db.updateMessage(id: userMsg.id, status: MessageStatus.done);
+        _status = ChatStatus.error;
+        await notifyUi();
+        return;
+      }
+
+      _status = ChatStatus.generating;
 
       final builder = PromptBuilder(
         personaProvider: PersonaProvider(customAddition: customPersona),
@@ -164,25 +235,38 @@ class ChatService {
       await notifyUi();
 
       final buffer = StringBuffer();
-      await for (final token in engine.generate(
-        turns,
-        GenerationParams(
-          temperature: temp,
-          maxNewTokens: maxNew,
-        ),
-      )) {
-        buffer.write(token);
+      try {
+        await for (final token in engine.generate(
+          turns,
+          GenerationParams(
+            temperature: temp,
+            maxNewTokens: maxNew,
+          ),
+        )) {
+          buffer.write(token);
+          await db.updateMessage(
+            id: assistantPlaceholder.id,
+            content: buffer.toString(),
+          );
+          await notifyUi();
+        }
+      } on LoriException catch (e) {
         await db.updateMessage(
           id: assistantPlaceholder.id,
-          content: buffer.toString(),
+          content: buffer.isNotEmpty ? buffer.toString() : e.messagePt,
+          status: MessageStatus.error,
         );
+        await db.updateMessage(id: userMsg.id, status: MessageStatus.done);
+        _status = ChatStatus.error;
         await notifyUi();
+        return;
       }
 
       final finalOutput = buffer.toString().trim();
 
       // Check if the LLM emitted a `<tool>{...}</tool>` fallback call
-      final fallbackTool = await actionRouter.tryHandleLlmToolCall(finalOutput);
+      final fallbackTool =
+          await actionRouter.tryHandleLlmToolCall(finalOutput);
       if (fallbackTool.handled && fallbackTool.responseText != null) {
         await db.updateMessage(
           id: assistantPlaceholder.id,
@@ -192,12 +276,17 @@ class ChatService {
           pendingAction: fallbackTool.pendingAction,
         );
       } else {
+        final textToSave = finalOutput.isNotEmpty
+            ? finalOutput
+            : (_stopRequested
+                ? '(Geração interrompida)'
+                : 'Não consegui gerar uma resposta para isso. Tente reformular sua pergunta.');
         await db.updateMessage(
           id: assistantPlaceholder.id,
-          content: finalOutput.isEmpty
-              ? 'Oi! Eu sou a Lori. Como posso ajudar você?'
-              : finalOutput,
-          status: MessageStatus.done,
+          content: textToSave,
+          status: finalOutput.isNotEmpty || _stopRequested
+              ? MessageStatus.done
+              : MessageStatus.error,
         );
       }
 
@@ -213,6 +302,7 @@ class ChatService {
   }
 
   Future<void> stopGeneration() async {
+    _stopRequested = true;
     await engine.stop();
     _status = ChatStatus.idle;
   }
