@@ -1,3 +1,4 @@
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
@@ -157,9 +158,11 @@ class MessageBubble extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           child: isTyping && content.isEmpty
                               ? const _TypingDotsIndicator()
-                              : Text(
-                                  content,
-                                  style: LoriTypography.messageBody,
+                              : MarkdownBody(
+                                  data: content,
+                                  shrinkWrap: true,
+                                  fitContent: true,
+                                  styleSheet: _loriMarkdownStyleSheet(),
                                 ),
                         ),
                         const SizedBox(height: 6),
@@ -187,6 +190,58 @@ class MessageBubble extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  MarkdownStyleSheet _loriMarkdownStyleSheet() {
+    const base = LoriTypography.messageBody;
+    return MarkdownStyleSheet(
+      p: base,
+      pPadding: EdgeInsets.zero,
+      a: base.copyWith(
+        color: LoriTokens.accent,
+        decoration: TextDecoration.underline,
+      ),
+      strong: base.copyWith(fontWeight: FontWeight.w700),
+      em: base.copyWith(fontStyle: FontStyle.italic),
+      del: base.copyWith(decoration: TextDecoration.lineThrough),
+      h1: base.copyWith(
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        color: LoriTokens.accent,
+      ),
+      h2: base.copyWith(
+        fontSize: 17.5,
+        fontWeight: FontWeight.w700,
+        color: LoriTokens.accent,
+      ),
+      h3: base.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: LoriTokens.accentSoft,
+      ),
+      blockquote: base.copyWith(color: LoriTokens.accentSoft),
+      blockquotePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      blockquoteDecoration: BoxDecoration(
+        color: LoriTokens.surfaceInputInner.withValues(alpha: 0.6),
+        border: const Border(
+          left: BorderSide(color: LoriTokens.accent, width: 3),
+        ),
+      ),
+      listBullet: base.copyWith(color: LoriTokens.accent),
+      code: base.copyWith(
+        fontFamily: 'monospace',
+        fontSize: 13.5,
+        color: LoriTokens.accentSoft,
+        backgroundColor: LoriTokens.surfaceInputInner,
+      ),
+      codeblockPadding: const EdgeInsets.all(10),
+      codeblockDecoration: BoxDecoration(
+        color: LoriTokens.surfaceInputInner,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: LoriTokens.borderSubtle),
+      ),
+      blockSpacing: 8,
     );
   }
 }
