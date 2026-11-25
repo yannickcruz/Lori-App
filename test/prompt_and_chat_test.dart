@@ -1,8 +1,42 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lori/actions/action_router.dart';
+import 'package:lori/actions/pt_br_time_parser.dart';
+import 'package:lori/actions/tools/lori_tools.dart';
+import 'package:lori/data/db/app_database.dart';
+import 'package:lori/domain/chat_service.dart';
+import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/domain/models/chat_models.dart';
 import 'package:lori/domain/persona/persona_provider.dart';
 import 'package:lori/domain/prompt_builder.dart';
 import 'package:lori/engine/fake_engine.dart';
+
+class _NoOpIntentLauncher implements SystemIntentLauncher {
+  @override
+  Future<void> insertCalendarEvent({
+    required String title,
+    required DateTime start,
+    DateTime? end,
+    String? notes,
+  }) async {}
+
+  @override
+  Future<void> setAlarm({
+    required int hour,
+    required int minute,
+    String? label,
+    bool skipUi = true,
+    List<int>? days,
+  }) async {}
+
+  @override
+  Future<void> setTimer({
+    required int seconds,
+    String? label,
+    bool skipUi = false,
+  }) async {}
+}
 
 void main() {
   group('Phase 7 Persona & PromptBuilder Tests', () {
@@ -47,6 +81,99 @@ void main() {
           .join();
 
       expect(response, contains('Lori'));
+    });
+
+    test('ChatService returns actionable error when no GGUF model is installed on disk', () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final engine = FakeEngine(tokenDelay: Duration.zero);
+      final chatService = ChatService(
+        db: db,
+        engine: engine,
+        actionRouter: ActionRouter(
+          timeParser: const PtBrTimeParser(),
+          intentLauncher: _NoOpIntentLauncher(),
+          dataStore: db,
+        ),
+      );
+
+      final conv = await db.createConversation(
+        title: 'Teste sem modelo',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Escreva um hello world em C',
+      );
+
+      final msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.length, 2);
+      expect(msgs.last.status, MessageStatus.error);
+      expect(msgs.last.content, contains('Nenhum modelo local instalado'));
+      expect(engine.isLoaded, isFalse);
+    });
+
+    test('ChatService automatically loads installed GGUF model and streams response', () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final tempDir = await Directory.systemTemp.createTemp('lori_chat_svc');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+      final modelFile = File('${tempDir.path}/Qwen3-0.6B-Q4_K_M.gguf');
+      await modelFile.writeAsBytes([1, 2, 3, 4]);
+
+      await db.setSetting('active_model_id', 'qwen3-0.6b-q4km');
+      await db.upsertInstalledModel(
+        InstalledModelRecord(
+          id: 'qwen3-0.6b-q4km',
+          path: modelFile.path,
+          sizeBytes: 4,
+          status: InstalledModelStatus.ready,
+          downloadedBytes: 4,
+          downloadedAt: DateTime(2026, 11, 25),
+        ),
+      );
+
+      final engine = FakeEngine(
+        tokenDelay: Duration.zero,
+        customResponder: (_) => '```c\n#include <stdio.h>\n```',
+      );
+      final chatService = ChatService(
+        db: db,
+        engine: engine,
+        actionRouter: ActionRouter(
+          timeParser: const PtBrTimeParser(),
+          intentLauncher: _NoOpIntentLauncher(),
+          dataStore: db,
+        ),
+      );
+
+      final conv = await db.createConversation(
+        title: 'Teste com modelo',
+        modelId: 'qwen3-0.6b-q4km',
+      );
+
+      final observedStatuses = <ChatStatus>[];
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Escreva um hello world em C',
+        onUpdate: (_, status) => observedStatuses.add(status),
+      );
+
+      expect(observedStatuses, contains(ChatStatus.loadingModel));
+      expect(observedStatuses, contains(ChatStatus.generating));
+      expect(engine.isLoaded, isTrue);
+      expect(engine.loadedModelPath, modelFile.path);
+
+      final msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.status, MessageStatus.done);
+      expect(msgs.last.content, contains('#include <stdio.h>'));
     });
   });
 }

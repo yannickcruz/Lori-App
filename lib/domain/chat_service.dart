@@ -40,7 +40,7 @@ class ChatService {
   /// Returns `null` when ready, or a user-facing error message in Portuguese.
   Future<String?> ensureActiveModelLoaded({
     int? contextLength,
-    void Function(ChatStatus status)? onStatusChange,
+    FutureOr<void> Function(ChatStatus status)? onStatusChange,
   }) async {
     final activeId =
         await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
@@ -62,20 +62,20 @@ class ChatService {
         (int.tryParse(await db.getSetting('context_length') ?? '') ?? 4096);
 
     _status = ChatStatus.loadingModel;
-    onStatusChange?.call(_status);
+    await onStatusChange?.call(_status);
 
     try {
       await engine.load(installed.path, contextLength: ctx);
       _status = ChatStatus.idle;
-      onStatusChange?.call(_status);
+      await onStatusChange?.call(_status);
       return null;
     } on LoriException catch (e) {
       _status = ChatStatus.error;
-      onStatusChange?.call(_status);
+      await onStatusChange?.call(_status);
       return e.messagePt;
     } catch (e) {
       _status = ChatStatus.error;
-      onStatusChange?.call(_status);
+      await onStatusChange?.call(_status);
       return 'Erro ao carregar o modelo local: $e';
     }
   }
@@ -137,10 +137,11 @@ class ChatService {
         status: MessageStatus.sent,
       );
 
-      Future<void> notifyUi() async {
+      Future<void> notifyUi([ChatStatus? explicitStatus]) async {
+        final statusToReport = explicitStatus ?? _status;
         if (onUpdate != null) {
           final current = await db.getMessagesForConversation(conversationId);
-          onUpdate(current, _status);
+          onUpdate(current, statusToReport);
         }
       }
 
@@ -198,7 +199,7 @@ class ChatService {
         contextLength: maxCtx,
         onStatusChange: (s) async {
           _status = s;
-          await notifyUi();
+          await notifyUi(s);
         },
       );
       if (loadError != null) {

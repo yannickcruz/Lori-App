@@ -11,6 +11,7 @@ import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
+import 'package:lori/features/shared_widgets/chat_widgets.dart';
 
 void main() {
   Widget buildTestable(Widget child, AppDatabase db) {
@@ -137,6 +138,29 @@ void main() {
 
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
+    });
+
+    testWidgets('MessageBubble renders Markdown bold without literal asterisks', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      await tester.pumpWidget(
+        buildTestable(
+          const Scaffold(
+            body: MessageBubble(
+              content: 'O resultado é **4**.\n\n```c\nprintf("oi");\n```',
+              timeLabel: '19:22',
+              isUser: false,
+            ),
+          ),
+          db,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.textContaining('**4**'), findsNothing);
+      expect(find.textContaining('O resultado é 4.'), findsOneWidget);
+      expect(find.textContaining('printf("oi");'), findsOneWidget);
     });
   });
 }

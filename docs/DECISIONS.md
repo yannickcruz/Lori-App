@@ -12,9 +12,13 @@
 - **Contexto**: O app é 100% offline após o download do modelo e não deve baixar fontes em tempo de execução.
 - **Decisão**: Embutimos as fontes `Rajdhani` (títulos condensados tecnológicos e cabeçalho) e `Inter` (corpo e interface) em `assets/fonts/` e declaramos no `pubspec.yaml`.
 
-## 4. Inferência FFI (`LlamaEngine` em Isolate)
-- **Contexto**: A seção 2.1 pede para avaliar `llama_cpp_dart` e `fllama` ou usar `dart:ffi` em Isolate e registrar em `DECISIONS.md`.
-- **Decisão**: Como pacotes terceiros de `llama.cpp` no pub.dev frequentemente possuem constraints de versão de SDK/FFI defasadas em relação ao Dart 3.13 / Flutter 3.47 e arquiteturas antigas, implementamos `LlamaEngine` diretamente sobre `dart:ffi` (`DynamicLibrary.open('libllama.so')`) isolado em um `Isolate` worker dedicado (`lib/engine/llama_engine.dart`), com fallback transparente para `FakeEngine` quando executado em testes ou desktop sem a `.so` nativa.
+## 4. Inferência Nativa Real (`LlamaEngine` via `llamadart`)
+- **Contexto**: A seção 2.1 pede inferência real de arquivos `.gguf` via `llama.cpp` em Isolate, suportando streaming, cancelamento seguro e arquiteturas Android `arm64-v8a` e `x86_64`.
+- **Decisão**: Avaliamos os pacotes mantidos compatíveis com Dart 3.14 / Flutter 3.50 e adotamos **`llamadart` (`^0.21.0`)**, que empacota os binários nativos da `llama.cpp` via Dart Native Assets (`code_assets`) para **Android `arm64-v8a` e `x86_64`**, executando carregamento e streaming de tokens em Isolate com suporte nativo ao template de chat do modelo e controle `enableThinking` (além do `ThinkTagFilter` como camada extra de segurança). `FakeEngine` foi removido de produção e permanece restrito apenas à suíte de testes (`test/`).
+
+## 7. Renderização de Markdown nas Bolhas da Lori
+- **Contexto**: Respostas da calculadora (`**4**`) e trechos de código gerados pelo LLM exigem formatação visual sem exibir marcações literais.
+- **Decisão**: `MessageBubble` renderiza mensagens da assistente usando `MarkdownBody` (`flutter_markdown`) com `MarkdownStyleSheet` construído diretamente a partir de `LoriTokens` e `LoriTypography` (evitando acoplamento com `ThemeData` legado).
 
 ## 5. Persistência Drift sem dependência de codegen frágil
 - **Contexto**: O banco SQLite local (`drift` + `sqlite3_flutter_libs`) precisa suportar migrações versionadas desde o dia 1, FK cascade e testes em memória.
