@@ -62,15 +62,24 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
 
   Future<void> _downloadModel(CatalogModel model) async {
     setState(() => _downloadProgress[model.id] = 0.01);
+    DateTime lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+    double lastPct = 0.0;
     try {
       await ref.read(modelManagerProvider).downloadModel(
         model,
         onProgress: (downloaded, total) {
           if (!mounted) return;
-          setState(() {
-            _downloadProgress[model.id] =
-                total > 0 ? (downloaded / total).clamp(0.0, 1.0) : 0.5;
-          });
+          final pct = total > 0 ? (downloaded / total).clamp(0.0, 1.0) : 0.5;
+          final now = DateTime.now();
+          if ((pct - lastPct).abs() >= 0.01 ||
+              now.difference(lastUiUpdate).inMilliseconds >= 250 ||
+              pct >= 1.0) {
+            lastPct = pct;
+            lastUiUpdate = now;
+            setState(() {
+              _downloadProgress[model.id] = pct;
+            });
+          }
         },
       );
       await _loadData();
@@ -251,6 +260,13 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
               backgroundColor: LoriTokens.bgDeep,
               valueColor:
                   const AlwaysStoppedAnimation<Color>(LoriTokens.accent),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Baixando: ${(progress * 100).toStringAsFixed(0)}%',
+              style: LoriTypography.messageTime.copyWith(
+                color: LoriTokens.accentSoft,
+              ),
             ),
           ],
           const SizedBox(height: 12),
