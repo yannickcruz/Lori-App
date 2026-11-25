@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lori/core/di/app_providers.dart';
 import 'package:lori/core/theme/app_theme.dart';
 import 'package:lori/data/db/app_database.dart';
+import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
 
@@ -13,6 +14,7 @@ void main() {
     return ProviderScope(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
+        llmEngineProvider.overrideWithValue(FakeEngine()),
       ],
       child: MaterialApp(
         theme: LoriTheme.darkTheme,

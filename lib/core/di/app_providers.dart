@@ -11,7 +11,7 @@ import '../../data/prefs/token_store.dart';
 import '../../domain/chat_service.dart';
 import '../../domain/model_manager.dart';
 import '../../domain/models/catalog_model.dart';
-import '../../engine/fake_engine.dart';
+import '../../engine/llama_engine.dart';
 import '../../engine/llm_engine.dart';
 import '../clock/app_clock.dart';
 
@@ -51,8 +51,8 @@ final modelManagerProvider = Provider<ModelManager>((ref) {
 });
 
 final llmEngineProvider = Provider<LlmEngine>((ref) {
-  final engine = FakeEngine();
-  ref.onDispose(engine.unload);
+  final engine = LlamaEngine();
+  ref.onDispose(engine.dispose);
   return engine;
 });
 
