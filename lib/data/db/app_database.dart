@@ -486,49 +486,17 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
     await customUpdate('DELETE FROM app_settings');
   }
 
-  /// Seeds the exact reference demo conversation if no conversation exists yet.
-  Future<ConversationRecord> ensureReferenceSeedConversation({
+  /// Returns the latest conversation or creates a clean empty one if none exists yet.
+  Future<ConversationRecord> ensureInitialConversation({
     String defaultModelId = 'qwen3-1.7b-q4km',
   }) async {
     final existing = await getLatestConversation();
     if (existing != null) return existing;
 
-    final seedTime = DateTime(2026, 11, 16, 9, 41);
-    final conv = await createConversation(
-      title: 'Definir um alarme para amanhã às 7 da manhã',
+    return createConversation(
+      title: 'Nova conversa',
       modelId: defaultModelId,
-      now: seedTime,
     );
-
-    await insertMessage(
-      conversationId: conv.id,
-      role: MessageRole.user,
-      content: 'Definir um alarme para amanhã às 7 da manhã',
-      status: MessageStatus.done,
-      createdAt: seedTime,
-    );
-
-    await insertMessage(
-      conversationId: conv.id,
-      role: MessageRole.assistant,
-      content:
-          'Beleza! Vou configurar um alarme para amanhã, às 07:00.\n\n'
-          'Você gostaria de usar o som padrão do sistema?',
-      status: MessageStatus.done,
-      quickReplies: const ['✓ Sim', '✕ Não'],
-      pendingAction: const PendingAction(
-        tool: 'set_alarm',
-        step: 'confirm_sound',
-        args: {
-          'hour': 7,
-          'minute': 0,
-          'dayLabel': 'amanhã',
-        },
-      ),
-      createdAt: seedTime,
-    );
-
-    return conv;
   }
 
   // ===========================================================================

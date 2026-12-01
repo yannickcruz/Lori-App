@@ -86,5 +86,15 @@ void main() {
       await db.setSetting('temperature', '0.6');
       expect(await db.getSetting('temperature'), '0.6');
     });
+
+    test('ensureInitialConversation creates an empty clean conversation without seed messages', () async {
+      final conv = await db.ensureInitialConversation();
+      expect(conv.title, 'Nova conversa');
+      final msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs, isEmpty);
+
+      final sameConv = await db.ensureInitialConversation();
+      expect(sameConv.id, conv.id);
+    });
   });
 }

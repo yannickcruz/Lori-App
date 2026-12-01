@@ -80,7 +80,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _messages = widget.initialPreviewMessages!;
       _hasModelInstalled = true;
     } else {
-      _messages = ChatScreen.buildReferenceSampleMessages();
+      _messages = const [];
       _initConversationFromDb();
     }
   }
@@ -88,7 +88,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _initConversationFromDb() async {
     try {
       final db = ref.read(appDatabaseProvider);
-      final conv = await db.ensureReferenceSeedConversation();
+      final conv = await db.ensureInitialConversation();
       final msgs = await db.getMessagesForConversation(conv.id);
       if (!mounted) return;
       setState(() {
@@ -164,7 +164,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     if (_conversationId == null) {
       final db = ref.read(appDatabaseProvider);
-      final conv = await db.ensureReferenceSeedConversation();
+      final conv = await db.ensureInitialConversation();
       _conversationId = conv.id;
     }
 
@@ -492,8 +492,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
           // 3. Message list
           Expanded(
-            child: (!_hasModelInstalled && _messages.isEmpty)
-                ? _buildNoModelCta()
+            child: _messages.isEmpty
+                ? (_hasModelInstalled
+                    ? _buildEmptyChatState()
+                    : _buildNoModelCta())
                 : ListView.separated(
                     controller: _scrollController,
                     padding: const EdgeInsets.symmetric(
@@ -702,6 +704,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 .then((_) => _refreshModelStateAndPreload()),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyChatState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const LoriAvatar(size: 72),
+            const SizedBox(height: 16),
+            const Text(
+              'Olá! Sou a Lori.',
+              style: LoriTypography.ctaTitle,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Como posso ajudar hoje?',
+              style: LoriTypography.ctaSubtitle.copyWith(
+                color: LoriTokens.accentSoft,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }

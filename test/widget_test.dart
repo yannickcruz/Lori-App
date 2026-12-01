@@ -162,5 +162,30 @@ void main() {
       expect(find.textContaining('O resultado é 4.'), findsOneWidget);
       expect(find.textContaining('printf("oi");'), findsOneWidget);
     });
+
+    testWidgets('ChatScreen starts with a clean conversation without 7am alarm seed', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(buildTestable(const ChatScreen(), db));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+
+      expect(
+        find.text('Definir um alarme para amanhã às 7 da manhã'),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Beleza! Vou configurar um alarme para amanhã, às 07:00.'),
+        findsNothing,
+      );
+      expect(find.text('Nenhum modelo instalado'), findsOneWidget);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
   });
 }
