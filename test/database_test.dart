@@ -3,6 +3,7 @@ import 'package:lori/actions/pending_action.dart';
 import 'package:lori/data/db/app_database.dart';
 import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/domain/models/chat_models.dart';
+import 'package:lori/domain/models/task_event_models.dart';
 
 void main() {
   late AppDatabase db;
@@ -95,6 +96,73 @@ void main() {
 
       final sameConv = await db.ensureInitialConversation();
       expect(sameConv.id, conv.id);
+    });
+
+    test('Tasks lifecycle: description, dueAt, 3-state TaskStatus, history & full update', () async {
+      final due = DateTime(2026, 12, 10, 18, 0);
+      final task1 = await db.addTask(
+        'Revisar relatório',
+        description: 'Conferir métricas do Q4',
+        dueAt: due,
+      );
+
+      expect(task1.status, TaskStatus.inProgress);
+      expect(task1.done, isFalse);
+      expect(task1.isInHistory, isFalse);
+      expect(task1.description, 'Conferir métricas do Q4');
+      expect(task1.dueAt, due);
+      expect(task1.completedAt, isNull);
+
+      final task2 = await db.addTask('Comprar café');
+
+      expect((await db.listTasks(onlyPending: true)).length, 2);
+      expect((await db.listTasks(onlyHistory: true)), isEmpty);
+
+      // Transition task1 -> done
+      final updated1 = await db.updateTaskStatus(task1.id, TaskStatus.done);
+      expect(updated1, isTrue);
+
+      var pending = await db.listTasks(onlyPending: true);
+      var history = await db.listTasks(onlyHistory: true);
+      expect(pending.map((t) => t.id), [task2.id]);
+      expect(history.length, 1);
+      expect(history.first.status, TaskStatus.done);
+      expect(history.first.done, isTrue);
+      expect(history.first.completedAt, isNotNull);
+
+      // Transition task2 -> notCompleted
+      await db.updateTaskStatus(task2.id, TaskStatus.notCompleted);
+      pending = await db.listTasks(onlyPending: true);
+      history = await db.listTasks(onlyHistory: true);
+      expect(pending, isEmpty);
+      expect(history.length, 2);
+      expect(
+        history.map((t) => t.status),
+        containsAll([TaskStatus.done, TaskStatus.notCompleted]),
+      );
+
+      // Reopen task2 -> inProgress
+      await db.updateTaskStatus(task2.id, TaskStatus.inProgress);
+      pending = await db.listTasks(onlyPending: true);
+      expect(pending.length, 1);
+      expect(pending.first.id, task2.id);
+      expect(pending.first.completedAt, isNull);
+
+      // Full update clearing optional fields
+      await db.updateTask(
+        task1.id,
+        title: 'Relatório final',
+        description: '',
+        dueAt: null,
+        status: TaskStatus.inProgress,
+      );
+      final all = await db.listTasks();
+      final edited = all.firstWhere((t) => t.id == task1.id);
+      expect(edited.title, 'Relatório final');
+      expect(edited.description, isNull);
+      expect(edited.dueAt, isNull);
+      expect(edited.status, TaskStatus.inProgress);
+      expect(edited.completedAt, isNull);
     });
   });
 }

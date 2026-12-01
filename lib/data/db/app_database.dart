@@ -18,7 +18,7 @@ class EmptyDatabase extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -26,16 +26,20 @@ class EmptyDatabase extends GeneratedDatabase {
           await customStatement('PRAGMA foreign_keys = ON;');
         },
         onCreate: (m) async {
-          await _createSchemaV1();
+          await _createCurrentSchema();
         },
         onUpgrade: (m, from, to) async {
           if (from < 1) {
-            await _createSchemaV1();
+            await _createCurrentSchema();
+          }
+          if (from < 2) {
+            await _upgradeToV2();
           }
         },
       );
 
-  Future<void> _createSchemaV1() async {
+  /// Creates the full current database schema (v2) for fresh installations.
+  Future<void> _createCurrentSchema() async {
     await customStatement('''
       CREATE TABLE IF NOT EXISTS conversations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,9 +83,12 @@ class EmptyDatabase extends GeneratedDatabase {
       CREATE TABLE IF NOT EXISTS tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
+        description TEXT,
+        status TEXT NOT NULL DEFAULT 'in_progress',
         done INTEGER NOT NULL DEFAULT 0,
         due_at INTEGER,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        completed_at INTEGER
       );
     ''');
 
@@ -101,6 +108,29 @@ class EmptyDatabase extends GeneratedDatabase {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+    ''');
+  }
+
+  /// Idempotent migration from schema v1 to v2 adding task description, status and completion timestamp.
+  Future<void> _upgradeToV2() async {
+    final cols = await customSelect('PRAGMA table_info(tasks)').get();
+    final existingNames = cols.map((r) => r.read<String>('name')).toSet();
+
+    if (!existingNames.contains('description')) {
+      await customStatement('ALTER TABLE tasks ADD COLUMN description TEXT');
+    }
+    if (!existingNames.contains('status')) {
+      await customStatement(
+        "ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'in_progress'",
+      );
+    }
+    if (!existingNames.contains('completed_at')) {
+      await customStatement('ALTER TABLE tasks ADD COLUMN completed_at INTEGER');
+    }
+
+    await customStatement('''
+      UPDATE tasks
+      SET status = CASE WHEN done != 0 THEN 'done' ELSE 'in_progress' END
     ''');
   }
 }
@@ -341,62 +371,141 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
   // ===========================================================================
 
   @override
-  Future<TaskItem> addTask(String title, {DateTime? dueAt}) async {
-    final ts = DateTime.now().millisecondsSinceEpoch;
+  Future<TaskItem> addTask(
+    String title, {
+    String? description,
+    DateTime? dueAt,
+    TaskStatus status = TaskStatus.inProgress,
+    DateTime? createdAt,
+  }) async {
+    final created = createdAt ?? DateTime.now();
+    final ts = created.millisecondsSinceEpoch;
+    final normalizedDescription =
+        (description != null && description.trim().isNotEmpty)
+            ? description.trim()
+            : null;
+    final completedAt = status.isArchived ? created : null;
+    final doneFlag = status == TaskStatus.done ? 1 : 0;
+
     final id = await customInsert(
-      'INSERT INTO tasks (title, done, due_at, created_at) VALUES (?, 0, ?, ?)',
+      '''
+      INSERT INTO tasks (
+        title, description, status, done, due_at, created_at, completed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ''',
       variables: [
         Variable.withString(title),
+        Variable<String>(normalizedDescription),
+        Variable.withString(status.storageValue),
+        Variable.withInt(doneFlag),
         Variable<int>(dueAt?.millisecondsSinceEpoch),
         Variable.withInt(ts),
+        Variable<int>(completedAt?.millisecondsSinceEpoch),
       ],
     );
     return TaskItem(
       id: id,
       title: title,
-      done: false,
+      description: normalizedDescription,
+      status: status,
       dueAt: dueAt,
       createdAt: DateTime.fromMillisecondsSinceEpoch(ts),
+      completedAt: completedAt,
     );
   }
 
   @override
-  Future<List<TaskItem>> listTasks({bool onlyPending = false}) async {
-    final sql = onlyPending
-        ? 'SELECT * FROM tasks WHERE done = 0 ORDER BY created_at DESC, id DESC'
-        : 'SELECT * FROM tasks ORDER BY done ASC, created_at DESC, id DESC';
+  Future<List<TaskItem>> listTasks({
+    bool onlyPending = false,
+    bool onlyHistory = false,
+  }) async {
+    final String sql;
+    if (onlyPending) {
+      sql =
+          "SELECT * FROM tasks WHERE status = 'in_progress' ORDER BY created_at DESC, id DESC";
+    } else if (onlyHistory) {
+      sql =
+          "SELECT * FROM tasks WHERE status IN ('done', 'not_completed') ORDER BY created_at DESC, id DESC";
+    } else {
+      sql = 'SELECT * FROM tasks ORDER BY created_at DESC, id DESC';
+    }
     final rows = await customSelect(sql).get();
     return rows.map(_mapTask).toList();
   }
 
   @override
-  Future<bool> completeTask(int id) async {
+  Future<bool> completeTask(int id) {
+    return updateTaskStatus(id, TaskStatus.done);
+  }
+
+  @override
+  Future<bool> updateTaskStatus(int id, TaskStatus status) async {
+    final doneFlag = status == TaskStatus.done ? 1 : 0;
+    final completedAtMs =
+        status.isArchived ? DateTime.now().millisecondsSinceEpoch : null;
     final updated = await customUpdate(
-      'UPDATE tasks SET done = 1 WHERE id = ?',
-      variables: [Variable.withInt(id)],
+      'UPDATE tasks SET status = ?, done = ?, completed_at = ? WHERE id = ?',
+      variables: [
+        Variable.withString(status.storageValue),
+        Variable.withInt(doneFlag),
+        Variable<int>(completedAtMs),
+        Variable.withInt(id),
+      ],
     );
     return updated > 0;
   }
 
+  /// Legacy convenience toggle mapping boolean [done] to [TaskStatus].
   Future<void> toggleTask(int id, bool done) async {
-    await customUpdate(
-      'UPDATE tasks SET done = ? WHERE id = ?',
-      variables: [
-        Variable.withInt(done ? 1 : 0),
-        Variable.withInt(id),
-      ],
+    await updateTaskStatus(
+      id,
+      done ? TaskStatus.done : TaskStatus.inProgress,
     );
   }
 
-  Future<void> updateTask(int id, String title, {DateTime? dueAt}) async {
-    await customUpdate(
-      'UPDATE tasks SET title = ?, due_at = ? WHERE id = ?',
-      variables: [
-        Variable.withString(title),
-        Variable<int>(dueAt?.millisecondsSinceEpoch),
-        Variable.withInt(id),
-      ],
-    );
+  /// Updates all editable fields of an existing task.
+  Future<void> updateTask(
+    int id, {
+    required String title,
+    String? description,
+    DateTime? dueAt,
+    TaskStatus? status,
+  }) async {
+    final normalizedDescription =
+        (description != null && description.trim().isNotEmpty)
+            ? description.trim()
+            : null;
+    if (status != null) {
+      final doneFlag = status == TaskStatus.done ? 1 : 0;
+      final completedAtMs =
+          status.isArchived ? DateTime.now().millisecondsSinceEpoch : null;
+      await customUpdate(
+        '''
+        UPDATE tasks
+        SET title = ?, description = ?, due_at = ?, status = ?, done = ?, completed_at = ?
+        WHERE id = ?
+        ''',
+        variables: [
+          Variable.withString(title),
+          Variable<String>(normalizedDescription),
+          Variable<int>(dueAt?.millisecondsSinceEpoch),
+          Variable.withString(status.storageValue),
+          Variable.withInt(doneFlag),
+          Variable<int>(completedAtMs),
+          Variable.withInt(id),
+        ],
+      );
+    } else {
+      await customUpdate(
+        'UPDATE tasks SET title = ?, description = ?, due_at = ? WHERE id = ?',
+        variables: [
+          Variable.withString(title),
+          Variable<String>(normalizedDescription),
+          Variable<int>(dueAt?.millisecondsSinceEpoch),
+          Variable.withInt(id),
+        ],
+      );
+    }
   }
 
   Future<void> deleteTask(int id) async {
@@ -565,12 +674,19 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
 
   TaskItem _mapTask(QueryRow row) {
     final dueMs = row.readNullable<int>('due_at');
+    final completedMs = row.readNullable<int>('completed_at');
+    final legacyDone = row.read<int>('done') != 0;
+    final statusStr = row.readNullable<String>('status');
     return TaskItem(
       id: row.read<int>('id'),
       title: row.read<String>('title'),
-      done: row.read<int>('done') != 0,
+      description: row.readNullable<String>('description'),
+      status: TaskStatus.fromStorage(statusStr, legacyDone: legacyDone),
       dueAt: dueMs != null ? DateTime.fromMillisecondsSinceEpoch(dueMs) : null,
       createdAt: DateTime.fromMillisecondsSinceEpoch(row.read<int>('created_at')),
+      completedAt: completedMs != null
+          ? DateTime.fromMillisecondsSinceEpoch(completedMs)
+          : null,
     );
   }
 

@@ -101,9 +101,27 @@ class AndroidSystemIntentLauncher implements SystemIntentLauncher {
 
 /// Interface for persistence operations invoked by Lori's tools.
 abstract class ToolDataStore {
-  Future<TaskItem> addTask(String title, {DateTime? dueAt});
-  Future<List<TaskItem>> listTasks({bool onlyPending = true});
+  /// Adds a new To-Do task in "Minhas Tarefas".
+  Future<TaskItem> addTask(
+    String title, {
+    String? description,
+    DateTime? dueAt,
+    TaskStatus status = TaskStatus.inProgress,
+  });
+
+  /// Lists tasks, optionally filtered by active ([onlyPending]) or archived ([onlyHistory]).
+  Future<List<TaskItem>> listTasks({
+    bool onlyPending = true,
+    bool onlyHistory = false,
+  });
+
+  /// Marks the given task as [TaskStatus.done].
   Future<bool> completeTask(int id);
+
+  /// Updates the lifecycle status of a task.
+  Future<bool> updateTaskStatus(int id, TaskStatus status);
+
+  /// Adds a scheduled appointment in "Agenda e Alarmes".
   Future<AgendaEvent> addEvent(
     String title,
     DateTime startsAt, {
