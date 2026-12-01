@@ -557,6 +557,33 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
     );
   }
 
+  @override
+  Future<void> saveLastAlarm({
+    required int hour,
+    required int minute,
+    String? label,
+  }) async {
+    await setSetting(
+      'last_lori_alarm',
+      jsonEncode({
+        'hour': hour,
+        'minute': minute,
+        'label': ?label,
+      }),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getLastAlarm() async {
+    final raw = await getSetting('last_lori_alarm');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ===========================================================================
   // Settings & Seed
   // ===========================================================================

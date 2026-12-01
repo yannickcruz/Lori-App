@@ -221,6 +221,42 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FeatureTile(
+                  icon: Icons.access_alarms_rounded,
+                  label: 'Ver alarmes',
+                  onTap: () async {
+                    final opened = await launcher.showAlarms();
+                    if (!context.mounted || opened) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Não foi possível abrir os alarmes.'),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FeatureTile(
+                  icon: Icons.hourglass_bottom_rounded,
+                  label: 'Ver timers',
+                  onTap: () async {
+                    final opened = await launcher.showTimers();
+                    if (!context.mounted || opened) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Não foi possível abrir os timers.'),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

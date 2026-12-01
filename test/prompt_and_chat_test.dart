@@ -14,6 +14,11 @@ import 'package:lori/domain/prompt_builder.dart';
 import 'package:lori/engine/fake_engine.dart';
 
 class _NoOpIntentLauncher implements SystemIntentLauncher {
+  int dismissAlarmCalls = 0;
+  int? lastDismissHour;
+  int? lastDismissMinute;
+  int dismissTimerCalls = 0;
+
   @override
   Future<void> insertCalendarEvent({
     required String title,
@@ -32,11 +37,36 @@ class _NoOpIntentLauncher implements SystemIntentLauncher {
   }) async {}
 
   @override
+  Future<ClockActionOutcome> dismissAlarm({
+    int? hour,
+    int? minute,
+    String? label,
+    bool all = false,
+  }) async {
+    dismissAlarmCalls++;
+    lastDismissHour = hour;
+    lastDismissMinute = minute;
+    return ClockActionOutcome.dismissed;
+  }
+
+  @override
   Future<void> setTimer({
     required int seconds,
     String? label,
     bool skipUi = false,
   }) async {}
+
+  @override
+  Future<ClockActionOutcome> dismissTimer() async {
+    dismissTimerCalls++;
+    return ClockActionOutcome.dismissed;
+  }
+
+  @override
+  Future<bool> showAlarms() async => true;
+
+  @override
+  Future<bool> showTimers() async => true;
 }
 
 void main() {
@@ -208,12 +238,13 @@ void main() {
         tokenDelay: Duration.zero,
         customResponder: (_) => replyNext,
       );
+      final launcher = _NoOpIntentLauncher();
       final chatService = ChatService(
         db: db,
         engine: engine,
         actionRouter: ActionRouter(
           timeParser: const PtBrTimeParser(),
-          intentLauncher: _NoOpIntentLauncher(),
+          intentLauncher: launcher,
           dataStore: db,
         ),
       );
@@ -244,6 +275,23 @@ void main() {
       expect(tasks.first.description, 'Capítulo 4');
       expect(tasks.first.status, TaskStatus.inProgress);
       expect(tasks.first.dueAt, isNotNull);
+
+      replyNext =
+          '<tool>{"name":"dismiss_alarm","args":{"hour":7,"minute":0}}</tool>';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Não quero mais acordar às sete da manhã',
+      );
+      expect(launcher.dismissAlarmCalls, 1);
+      expect(launcher.lastDismissHour, 7);
+      expect(launcher.lastDismissMinute, 0);
+
+      replyNext = '<tool>{"name":"dismiss_timer","args":{}}</tool>';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Encerre a contagem regressiva agora',
+      );
+      expect(launcher.dismissTimerCalls, 1);
     });
   });
 }

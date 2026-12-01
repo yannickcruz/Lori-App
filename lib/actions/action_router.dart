@@ -90,6 +90,11 @@ class ActionRouter {
             label: label,
             skipUi: true,
           );
+          await dataStore.saveLastAlarm(
+            hour: hour,
+            minute: minute,
+            label: label,
+          );
           return ActionRouteResult(
             handled: true,
             responseText:
@@ -105,6 +110,11 @@ class ActionRouter {
             label: label,
             skipUi: false,
           );
+          await dataStore.saveLastAlarm(
+            hour: hour,
+            minute: minute,
+            label: label,
+          );
           return ActionRouteResult(
             handled: true,
             responseText:
@@ -112,6 +122,28 @@ class ActionRouter {
           );
         }
       }
+    }
+
+    if (pending.tool == 'open_clock') {
+      if (normalized == 'abrir alarmes' || normalized == 'abrir alarme') {
+        final opened = await intentLauncher.showAlarms();
+        return ActionRouteResult(
+          handled: true,
+          responseText: opened
+              ? 'Abri a lista de alarmes do Relógio.'
+              : 'Não encontrei um app de Relógio compatível neste aparelho.',
+        );
+      }
+      if (normalized == 'abrir timers' || normalized == 'abrir timer') {
+        final opened = await intentLauncher.showTimers();
+        return ActionRouteResult(
+          handled: true,
+          responseText: opened
+              ? 'Abri a lista de timers do Relógio.'
+              : 'Não encontrei um app de Relógio compatível neste aparelho.',
+        );
+      }
+      return ActionRouteResult.unhandled;
     }
 
     if (pending.tool == 'add_event') {
@@ -266,7 +298,58 @@ class ActionRouter {
       }
     }
 
-    // 2. Timer rules ("timer de 10 minutos", "cronômetro de 5 min")
+    // 2. Dismiss/cancel alarm & timer rules MUST run before creation rules.
+    final hasDismissVerb = RegExp(
+      r'\b(desativar|desative|desativa|desligar|desligue|desliga|cancelar|cancele|cancela|apagar|apague|apaga|remover|remova|excluir|exclua|parar|pare|silenciar|silencie|dispensar|dispense|tirar|tire)\b|\bpara\s+(?:o|os|esse|este|meu)\s+(?:alarme|alarmes|despertador|timer|timers|cron[ôo]metro|cron[ôo]metros)\b',
+    ).hasMatch(lower);
+
+    if (hasDismissVerb &&
+        RegExp(
+          r'\b(timer|timers|cronômetro|cronometro|cronômetros|cronometros|contagem)\b',
+        ).hasMatch(lower)) {
+      final outcome = await intentLauncher.dismissTimer();
+      return _buildDismissTimerResult(outcome);
+    }
+
+    if (hasDismissVerb &&
+        RegExp(r'\b(alarme|alarmes|despertador|despertadores)\b')
+            .hasMatch(lower)) {
+      final dismissAll = RegExp(r'\b(todos|todas|tudo)\b').hasMatch(lower);
+      if (dismissAll) {
+        final outcome = await intentLauncher.dismissAlarm(all: true);
+        return _buildDismissAlarmResult(outcome, all: true);
+      }
+
+      final parsed = timeParser.parseDateTime(text);
+      if (parsed != null) {
+        final outcome = await intentLauncher.dismissAlarm(
+          hour: parsed.hour,
+          minute: parsed.minute,
+        );
+        return _buildDismissAlarmResult(
+          outcome,
+          hour: parsed.hour,
+          minute: parsed.minute,
+        );
+      }
+
+      final lastAlarm = await dataStore.getLastAlarm();
+      final lastHour = (lastAlarm?['hour'] as num?)?.toInt();
+      final lastMinute = (lastAlarm?['minute'] as num?)?.toInt();
+      final lastLabel = lastAlarm?['label'] as String?;
+      final outcome = await intentLauncher.dismissAlarm(
+        hour: lastHour,
+        minute: lastMinute,
+        label: lastLabel,
+      );
+      return _buildDismissAlarmResult(
+        outcome,
+        hour: lastHour,
+        minute: lastMinute,
+      );
+    }
+
+    // 3. Timer creation rules ("timer de 10 minutos", "cronômetro de 5 min")
     if (RegExp(r'\b(timer|cronômetro|cronometro|contagem)\b').hasMatch(lower)) {
       final duration = timeParser.parseDuration(text);
       if (duration != null && duration.inSeconds > 0) {
@@ -403,6 +486,26 @@ class ActionRouter {
             responseText:
                 'Pronto! Iniciei um timer de ${_formatDurationPt(Duration(seconds: seconds))}.',
           );
+        case 'dismiss_alarm':
+          final all = args['all'] as bool? ?? false;
+          final hour = (args['hour'] as num?)?.toInt();
+          final minute = (args['minute'] as num?)?.toInt();
+          final label = args['label'] as String?;
+          final outcome = await intentLauncher.dismissAlarm(
+            hour: hour,
+            minute: minute,
+            label: label,
+            all: all,
+          );
+          return _buildDismissAlarmResult(
+            outcome,
+            hour: hour,
+            minute: minute,
+            all: all,
+          );
+        case 'dismiss_timer':
+          final outcome = await intentLauncher.dismissTimer();
+          return _buildDismissTimerResult(outcome);
         case 'add_task':
           final title = (args['title'] as String?)?.trim();
           if (title == null || title.isEmpty) return ActionRouteResult.unhandled;
@@ -753,6 +856,72 @@ class ActionRouter {
         '${event.startsAt.hour.toString().padLeft(2, '0')}:${event.startsAt.minute.toString().padLeft(2, '0')}';
     return 'Compromisso **${event.title}** agendado para **$dateStr às $hhmm**.\n'
         'Você pode vê-lo em **Agenda e Alarmes → Seus Compromissos**.';
+  }
+
+  ActionRouteResult _buildDismissAlarmResult(
+    ClockActionOutcome outcome, {
+    int? hour,
+    int? minute,
+    bool all = false,
+  }) {
+    final targetLabel = all
+        ? 'todos os alarmes'
+        : hour != null
+            ? 'o alarme das ${hour.toString().padLeft(2, '0')}:${(minute ?? 0).toString().padLeft(2, '0')}'
+            : 'o próximo alarme';
+
+    return switch (outcome) {
+      ClockActionOutcome.dismissed => ActionRouteResult(
+          handled: true,
+          responseText:
+              'Enviei o comando para desativar $targetLabel no Relógio do Android. '
+              'Se o seu aparelho pedir confirmação ou não desligar automaticamente, você pode abrir a lista abaixo.',
+          quickReplies: const ['Abrir alarmes'],
+          pendingAction: const PendingAction(
+            tool: 'open_clock',
+            step: 'show_alarms',
+            args: {},
+          ),
+        ),
+      ClockActionOutcome.openedClockApp => const ActionRouteResult(
+          handled: true,
+          responseText:
+              'O app de Relógio deste aparelho não permite desativar diretamente em segundo plano, '
+              'então abri a lista de alarmes para você desligar com um toque.',
+        ),
+      ClockActionOutcome.unavailable => const ActionRouteResult(
+          handled: true,
+          responseText:
+              'Não encontrei um app de Relógio compatível neste aparelho para gerenciar alarmes.',
+        ),
+    };
+  }
+
+  ActionRouteResult _buildDismissTimerResult(ClockActionOutcome outcome) {
+    return switch (outcome) {
+      ClockActionOutcome.dismissed => const ActionRouteResult(
+          handled: true,
+          responseText:
+              'Enviei o comando para cancelar o timer no Relógio do Android.',
+          quickReplies: ['Abrir timers'],
+          pendingAction: PendingAction(
+            tool: 'open_clock',
+            step: 'show_timers',
+            args: {},
+          ),
+        ),
+      ClockActionOutcome.openedClockApp => const ActionRouteResult(
+          handled: true,
+          responseText:
+              'O app de Relógio deste aparelho não permite cancelar timers diretamente em segundo plano, '
+              'então abri a lista de timers para você parar com um toque.',
+        ),
+      ClockActionOutcome.unavailable => const ActionRouteResult(
+          handled: true,
+          responseText:
+              'Não encontrei um app de Relógio compatível neste aparelho para gerenciar timers.',
+        ),
+    };
   }
 
   String _formatDateDdMmYyyy(DateTime dt) {

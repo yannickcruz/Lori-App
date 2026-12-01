@@ -12,7 +12,24 @@ class RecordingIntentLauncher implements SystemIntentLauncher {
   int? lastAlarmHour;
   int? lastAlarmMinute;
   bool? lastAlarmSkipUi;
+  int setAlarmCalls = 0;
+
   int? lastTimerSeconds;
+  int setTimerCalls = 0;
+
+  int dismissAlarmCalls = 0;
+  int? lastDismissAlarmHour;
+  int? lastDismissAlarmMinute;
+  String? lastDismissAlarmLabel;
+  bool? lastDismissAlarmAll;
+
+  int dismissTimerCalls = 0;
+  int showAlarmsCalls = 0;
+  int showTimersCalls = 0;
+
+  ClockActionOutcome nextAlarmOutcome = ClockActionOutcome.dismissed;
+  ClockActionOutcome nextTimerOutcome = ClockActionOutcome.dismissed;
+  bool showClockResult = true;
 
   @override
   Future<void> setAlarm({
@@ -22,9 +39,25 @@ class RecordingIntentLauncher implements SystemIntentLauncher {
     bool skipUi = true,
     List<int>? days,
   }) async {
+    setAlarmCalls++;
     lastAlarmHour = hour;
     lastAlarmMinute = minute;
     lastAlarmSkipUi = skipUi;
+  }
+
+  @override
+  Future<ClockActionOutcome> dismissAlarm({
+    int? hour,
+    int? minute,
+    String? label,
+    bool all = false,
+  }) async {
+    dismissAlarmCalls++;
+    lastDismissAlarmHour = hour;
+    lastDismissAlarmMinute = minute;
+    lastDismissAlarmLabel = label;
+    lastDismissAlarmAll = all;
+    return nextAlarmOutcome;
   }
 
   @override
@@ -33,7 +66,26 @@ class RecordingIntentLauncher implements SystemIntentLauncher {
     String? label,
     bool skipUi = false,
   }) async {
+    setTimerCalls++;
     lastTimerSeconds = seconds;
+  }
+
+  @override
+  Future<ClockActionOutcome> dismissTimer() async {
+    dismissTimerCalls++;
+    return nextTimerOutcome;
+  }
+
+  @override
+  Future<bool> showAlarms() async {
+    showAlarmsCalls++;
+    return showClockResult;
+  }
+
+  @override
+  Future<bool> showTimers() async {
+    showTimersCalls++;
+    return showClockResult;
   }
 
   @override
@@ -298,6 +350,113 @@ void main() {
       final report = tasks.firstWhere((t) => t.title.contains('revisar o relatório'));
       expect(report.status, TaskStatus.inProgress);
       expect(report.dueAt, DateTime(2026, 11, 17, 23, 59));
+    });
+
+    test('Dismisses specific alarm, all alarms, last alarm and timers without triggering creation', () async {
+      final conv = await db.createConversation(
+        title: 'Desativar relógio',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      // 1. Specific hour alarm dismissal ("desativar alarme das 7h")
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'desativar alarme das 7h',
+      );
+      expect(launcher.setAlarmCalls, 0);
+      expect(launcher.dismissAlarmCalls, 1);
+      expect(launcher.lastDismissAlarmHour, 7);
+      expect(launcher.lastDismissAlarmMinute, 0);
+      expect(launcher.lastDismissAlarmAll, isFalse);
+
+      var msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.quickReplies, ['Abrir alarmes']);
+
+      // Tapping Quick Reply 'Abrir alarmes' triggers showAlarms()
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Abrir alarmes',
+        isQuickReply: true,
+      );
+      expect(launcher.showAlarmsCalls, 1);
+
+      // 2. Dismiss all alarms
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'cancelar todos os alarmes',
+      );
+      expect(launcher.dismissAlarmCalls, 2);
+      expect(launcher.lastDismissAlarmAll, isTrue);
+
+      // 3. Dismiss alarm without hour uses last saved alarm if available, else android.next
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'desligar o alarme',
+      );
+      expect(launcher.dismissAlarmCalls, 3);
+      expect(launcher.lastDismissAlarmHour, isNull);
+      expect(launcher.lastDismissAlarmAll, isFalse);
+
+      // Save a last alarm and repeat "desligar o alarme"
+      await db.saveLastAlarm(hour: 6, minute: 30);
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'desligar o alarme',
+      );
+      expect(launcher.dismissAlarmCalls, 4);
+      expect(launcher.lastDismissAlarmHour, 6);
+      expect(launcher.lastDismissAlarmMinute, 30);
+
+      // 4. Dismiss timer / cronômetro
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'parar o timer',
+      );
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'cancelar cronômetro',
+      );
+      expect(launcher.setTimerCalls, 0);
+      expect(launcher.dismissTimerCalls, 2);
+
+      msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.quickReplies, ['Abrir timers']);
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Abrir timers',
+        isQuickReply: true,
+      );
+      expect(launcher.showTimersCalls, 1);
+    });
+
+    test('Reports honest messages for openedClockApp and unavailable outcomes', () async {
+      final conv = await db.createConversation(
+        title: 'Fallback OEM',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      launcher.nextAlarmOutcome = ClockActionOutcome.openedClockApp;
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'desativar alarme das 8h',
+      );
+      var msgs = await db.getMessagesForConversation(conv.id);
+      expect(
+        msgs.last.content,
+        contains('abri a lista de alarmes para você desligar'),
+      );
+      expect(msgs.last.quickReplies, isEmpty);
+
+      launcher.nextTimerOutcome = ClockActionOutcome.unavailable;
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'cancelar o timer',
+      );
+      msgs = await db.getMessagesForConversation(conv.id);
+      expect(
+        msgs.last.content,
+        contains('Não encontrei um app de Relógio compatível'),
+      );
     });
   });
 }

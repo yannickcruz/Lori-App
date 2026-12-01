@@ -3,6 +3,19 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'package:math_expressions/math_expressions.dart';
 import '../../domain/models/task_event_models.dart';
 
+/// Result of attempting to dismiss an alarm or timer via Android Clock intents.
+enum ClockActionOutcome {
+  /// The system Clock app accepted the direct dismiss intent.
+  dismissed,
+
+  /// Direct dismissal was unsupported or blocked by the OEM Clock app,
+  /// so Lori opened the Clock alarms/timers screen as an interactive fallback.
+  openedClockApp,
+
+  /// No compatible Clock app activity was found on this device.
+  unavailable,
+}
+
 /// Interface for Android system intents so tests can verify calls without
 /// launching native activities.
 abstract class SystemIntentLauncher {
@@ -14,11 +27,30 @@ abstract class SystemIntentLauncher {
     List<int>? days,
   });
 
+  /// Attempts to dismiss/disable an alarm, falling back to [showAlarms] when
+  /// the OEM Clock app does not resolve `DISMISS_ALARM`.
+  Future<ClockActionOutcome> dismissAlarm({
+    int? hour,
+    int? minute,
+    String? label,
+    bool all = false,
+  });
+
   Future<void> setTimer({
     required int seconds,
     String? label,
     bool skipUi = false,
   });
+
+  /// Attempts to dismiss/cancel an active timer, falling back to [showTimers]
+  /// when the OEM Clock app does not resolve `DISMISS_TIMER`.
+  Future<ClockActionOutcome> dismissTimer();
+
+  /// Opens the system Clock alarms list. Returns `true` if launched.
+  Future<bool> showAlarms();
+
+  /// Opens the system Clock timers list. Returns `true` if launched.
+  Future<bool> showTimers();
 
   Future<void> insertCalendarEvent({
     required String title,
@@ -57,6 +89,52 @@ class AndroidSystemIntentLauncher implements SystemIntentLauncher {
   }
 
   @override
+  Future<ClockActionOutcome> dismissAlarm({
+    int? hour,
+    int? minute,
+    String? label,
+    bool all = false,
+  }) async {
+    if (!Platform.isAndroid) return ClockActionOutcome.unavailable;
+
+    final arguments = <String, dynamic>{
+      'android.intent.extra.alarm.SKIP_UI': false,
+    };
+    if (all) {
+      arguments['android.intent.extra.alarm.SEARCH_MODE'] = 'android.all';
+    } else if (hour != null) {
+      arguments['android.intent.extra.alarm.SEARCH_MODE'] = 'android.time';
+      arguments['android.intent.extra.alarm.HOUR'] = hour;
+      arguments['android.intent.extra.alarm.MINUTES'] = minute ?? 0;
+    } else if (label != null && label.isNotEmpty) {
+      arguments['android.intent.extra.alarm.SEARCH_MODE'] = 'android.label';
+      arguments['android.intent.extra.alarm.MESSAGE'] = label;
+    } else {
+      arguments['android.intent.extra.alarm.SEARCH_MODE'] = 'android.next';
+    }
+
+    final intent = AndroidIntent(
+      action: 'android.intent.action.DISMISS_ALARM',
+      arguments: arguments,
+    );
+
+    try {
+      final canDismiss = await intent.canResolveActivity() ?? false;
+      if (canDismiss) {
+        await intent.launch();
+        return ClockActionOutcome.dismissed;
+      }
+    } catch (_) {
+      // Fall through to opening the Clock alarms list on OEM rejections.
+    }
+
+    final opened = await showAlarms();
+    return opened
+        ? ClockActionOutcome.openedClockApp
+        : ClockActionOutcome.unavailable;
+  }
+
+  @override
   Future<void> setTimer({
     required int seconds,
     String? label,
@@ -73,6 +151,62 @@ class AndroidSystemIntentLauncher implements SystemIntentLauncher {
       },
     );
     await intent.launch();
+  }
+
+  @override
+  Future<ClockActionOutcome> dismissTimer() async {
+    if (!Platform.isAndroid) return ClockActionOutcome.unavailable;
+
+    const intent = AndroidIntent(
+      action: 'android.intent.action.DISMISS_TIMER',
+    );
+
+    try {
+      final canDismiss = await intent.canResolveActivity() ?? false;
+      if (canDismiss) {
+        await intent.launch();
+        return ClockActionOutcome.dismissed;
+      }
+    } catch (_) {
+      // Fall through to opening the Clock timers list on OEM rejections.
+    }
+
+    final opened = await showTimers();
+    return opened
+        ? ClockActionOutcome.openedClockApp
+        : ClockActionOutcome.unavailable;
+  }
+
+  @override
+  Future<bool> showAlarms() async {
+    if (!Platform.isAndroid) return false;
+    const intent = AndroidIntent(
+      action: 'android.intent.action.SHOW_ALARMS',
+    );
+    try {
+      final canShow = await intent.canResolveActivity() ?? false;
+      if (!canShow) return false;
+      await intent.launch();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> showTimers() async {
+    if (!Platform.isAndroid) return false;
+    const intent = AndroidIntent(
+      action: 'android.intent.action.SHOW_TIMERS',
+    );
+    try {
+      final canShow = await intent.canResolveActivity() ?? false;
+      if (!canShow) return false;
+      await intent.launch();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
@@ -128,6 +262,17 @@ abstract class ToolDataStore {
     DateTime? endsAt,
     String? notes,
   });
+
+  /// Persists the most recent alarm configured via Lori so subsequent
+  /// "desativar o alarme" commands can target its hour/minute when unspecified.
+  Future<void> saveLastAlarm({
+    required int hour,
+    required int minute,
+    String? label,
+  });
+
+  /// Returns the most recent alarm configured via Lori (`hour`, `minute`, `label`), if any.
+  Future<Map<String, dynamic>?> getLastAlarm();
 }
 
 /// Deterministic calculator tool powered by `math_expressions` (Section 7.1).
