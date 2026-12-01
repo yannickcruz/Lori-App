@@ -40,54 +40,132 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: LoriTokens.surfaceElevated,
-          title: const SectionTitle('NOVO EVENTO'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleCtrl,
-                style: LoriTypography.messageBody,
-                decoration: const InputDecoration(
-                  labelText: 'Título do compromisso',
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              backgroundColor: LoriTokens.surfaceElevated,
+              title: const SectionTitle('NOVO COMPROMISSO'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: titleCtrl,
+                      style: LoriTypography.messageBody,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Título do compromisso',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: LoriTokens.surfaceInputInner,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: LoriTokens.borderSubtle),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 18,
+                            color: LoriTokens.accent,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              DateFormat('dd/MM/yyyy • HH:mm').format(chosenDate),
+                              style: LoriTypography.tileLabel,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: chosenDate,
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2035),
+                              );
+                              if (picked == null) return;
+                              setDialogState(() {
+                                chosenDate = DateTime(
+                                  picked.year,
+                                  picked.month,
+                                  picked.day,
+                                  chosenDate.hour,
+                                  chosenDate.minute,
+                                );
+                              });
+                            },
+                            child: const Text('Data'),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              final picked = await showTimePicker(
+                                context: ctx,
+                                initialTime: TimeOfDay.fromDateTime(chosenDate),
+                              );
+                              if (picked == null) return;
+                              setDialogState(() {
+                                chosenDate = DateTime(
+                                  chosenDate.year,
+                                  chosenDate.month,
+                                  chosenDate.day,
+                                  picked.hour,
+                                  picked.minute,
+                                );
+                              });
+                            },
+                            child: const Text('Hora'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: notesCtrl,
+                      style: LoriTypography.messageBody,
+                      decoration: const InputDecoration(
+                        labelText: 'Observações (opcional)',
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: notesCtrl,
-                style: LoriTypography.messageBody,
-                decoration: const InputDecoration(
-                  labelText: 'Observações (opcional)',
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancelar'),
                 ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar'),
-            ),
-            NeonOutlinedButton(
-              label: 'Salvar',
-              onPressed: () async {
-                final title = titleCtrl.text.trim();
-                if (title.isEmpty) return;
-                await ref.read(appDatabaseProvider).addEvent(
-                      title,
-                      chosenDate,
-                      notes: notesCtrl.text.trim().isEmpty
-                          ? null
-                          : notesCtrl.text.trim(),
-                    );
-                if (ctx.mounted) Navigator.of(ctx).pop();
-                await _loadEvents();
-              },
-            ),
-          ],
+                NeonOutlinedButton(
+                  label: 'Salvar',
+                  onPressed: () async {
+                    final title = titleCtrl.text.trim();
+                    if (title.isEmpty) return;
+                    await ref.read(appDatabaseProvider).addEvent(
+                          title,
+                          chosenDate,
+                          notes: notesCtrl.text.trim().isEmpty
+                              ? null
+                              : notesCtrl.text.trim(),
+                        );
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    await _loadEvents();
+                  },
+                ),
+              ],
+            );
+          },
         );
       },
     );
+    titleCtrl.dispose();
+    notesCtrl.dispose();
   }
 
   @override
