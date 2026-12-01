@@ -27,3 +27,19 @@
 ## 6. Tratamento de "amanhã" na Intent de Alarme do Android (Seção 7.4)
 - **Contexto**: A intent `AlarmClock.ACTION_SET_ALARM` do Android agenda a **próxima ocorrência** do horário `HH:mm`. Se o usuário pedir um alarme para "amanhã às 18:00" quando ainda são 10:00 de hoje, a próxima ocorrência seria hoje às 18:00.
 - **Decisão**: O `ActionRouter` verifica via `AppClock` se o pedido para `"amanhã"` tem um horário que ainda não passou hoje. Quando isso ocorre, a mensagem de confirmação avisa explicitamente o usuário sobre o comportamento do Relógio do Android. Coberto por teste unitário.
+
+## 8. Migração SQLite v1 → v2 e Ciclo de Vida de Tarefas (`TaskStatus`)
+- **Contexto**: A primeira versão de `Minhas Tarefas` possuía apenas `bool done`, sem descrição opcional nem separação entre tarefas ativas e histórico.
+- **Decisão**: Elevamos `AppDatabase.schemaVersion` para `2` com migração idempotente em `onUpgrade` (`PRAGMA table_info(tasks)` + backfill a partir de `done`), adicionando `description TEXT`, `status TEXT` (`in_progress`, `done`, `not_completed`) e `completed_at INTEGER`. `TaskItem` mantém o getter `done` para compatibilidade e `isInHistory` para mover tarefas concluídas (`Feito`) ou fracassadas (`Não concluído`) automaticamente para a aba **Histórico**.
+
+## 9. Separação de Responsabilidades: `Minhas Tarefas` vs. `Agenda e Alarmes`
+- **Contexto**: Compromissos datados e tarefas de To-Do List tinham fronteiras ambíguas na UI e no roteamento de chat.
+- **Decisão**: `Minhas Tarefas` (`TasksScreen`) atua exclusivamente como To-Do List (criação/edição via `TaskFormSheet`, abas **Em Andamento** e **Histórico**, filtro padrão agrupado por **Data de criação** com rótulo de data e espaçamento vertical de `24 px` entre dias). `Agenda e Alarmes` (`AgendaScreen`) concentra compromissos com data e hora marcados na tabela `events` e atalhos para o Relógio do Android.
+
+## 10. Regras Híbridas Flexíveis no `ActionRouter` e Regra Anti-Alucinação
+- **Contexto**: Prefixos naturais (*"Lori, pode agendar..."*, *"cria uma tarefa..."*) falhavam nas âncoras `^` rígidas, caindo no LLM local que confirmava ações sem gravar no banco, além da ausência de `case 'add_event'` em `tryHandleLlmToolCall` e de parser para datas numéricas/extenso.
+- **Decisão**: `PtBrTimeParser` passou a extrair datas explícitas (`dd/MM`, `dd/MM/yyyy`, `dia X`, `X de mês`) mascarando tokens de data antes da busca de horário, mais `parseDateOnly` para prazos de tarefas. `ActionRouter` remove prefixos conversacionais, extrai descrição/prazo/título de tarefas e eventos (com `PendingAction` de esclarecimento quando falta hora ou período) e implementa `add_event` e `add_task` completo em `tryHandleLlmToolCall`. `PersonaProvider` documenta as ferramentas `<tool>` e proíbe explicitamente confirmar ações sem emitir `<tool>`.
+
+## 11. Estratégia em 3 Camadas para Desativação de Alarmes e Timers
+- **Contexto**: Apps terceiros no Android não possuem acesso direto ao banco privado do Relógio do sistema, e fabricantes (OEMs) variam no suporte silencioso a `DISMISS_ALARM` / `DISMISS_TIMER`.
+- **Decisão**: (1) Declaramos `DISMISS_ALARM`, `DISMISS_TIMER`, `SHOW_ALARMS` e `SHOW_TIMERS` em `<queries>` no `AndroidManifest.xml`; (2) `AndroidSystemIntentLauncher` verifica `canResolveActivity()` antes de disparar `DISMISS_ALARM`/`DISMISS_TIMER` e faz fallback automático para `SHOW_ALARMS`/`SHOW_TIMERS`, retornando `ClockActionOutcome` (`dismissed`, `openedClockApp`, `unavailable`); (3) `ActionRouter` avalia verbos de desativação **antes** das regras de criação (evitando falso positivo na preposição `"para"`), consulta `last_lori_alarm` persistido em `app_settings` quando o horário não é informado e oferece Quick Replies `'Abrir alarmes'` / `'Abrir timers'`.

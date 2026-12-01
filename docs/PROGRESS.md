@@ -14,3 +14,13 @@ Checklist de acompanhamento das fases do `AGENT_GUIDE.md`.
 - [x] **Fase 9 — Telas de funcionalidades, configurações e onboarding**: `TasksScreen`, `AgendaScreen`, `SettingsScreen`, `AboutScreen`, `OnboardingScreen` (3 passos) e sheets de Timer e Calculadora
 - [x] **Fase 10 — Curadoria do catálogo**: `tool/build_catalog.dart` (`--check`) e `docs/CATALOG_SCHEMA.md`
 - [x] **Fase 11 — Qualidade e release**: Testes de integração, gerenciamento de ciclo de vida/memória, `docs/RELEASE.md`, `README.md` e build do APK release
+
+## Pós-APK v1 — Correções e Melhorias
+
+- [x] **Etapa 1 — Chat inicial limpo**: Remoção do seed estático do alarme às 7h da manhã (`ensureInitialConversation`) e estado vazio limpo na `ChatScreen`
+- [x] **Etapa 2 — Input expansível com scroll**: `ChatInputBar` crescendo verticalmente até 5 linhas com `RawScrollbar` interno para textos longos
+- [x] **Etapa 3 — Persistência de tarefas v2**: `TaskStatus` (`Em Andamento`, `Feito`, `Não concluído`), descrição opcional, `completedAt` e migração SQLite v1 → v2
+- [x] **Etapa 4 — Nova tela `Minhas Tarefas`**: Modal `TaskFormSheet`, abas **Em Andamento** / **Histórico**, filtro padrão por **Data de criação** com rótulo + gap de `24 px` e seletor de data/hora na `AgendaScreen`
+- [x] **Etapa 5 — Tarefas e compromissos pelo chat**: `PtBrTimeParser` com datas numéricas/extenso, regras naturais no `ActionRouter`, `<tool>` fallback (`add_event` e `add_task`) e regra anti-alucinação no `PersonaProvider`
+- [x] **Etapa 6 — Desativar alarmes e timers**: Estratégia em 3 camadas com `DISMISS_ALARM` / `DISMISS_TIMER`, fallback para `SHOW_ALARMS` / `SHOW_TIMERS`, rastreamento do último alarme e precedência no `ActionRouter`
+- [x] **Etapa 7 — Documentação e validação final**: Atualização de `DECISIONS.md` e `PROGRESS.md`, `dart analyze`, `flutter test`, catálogo e build do APK debug
