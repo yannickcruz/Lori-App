@@ -8,6 +8,7 @@ import 'package:lori/data/db/app_database.dart';
 import 'package:lori/domain/chat_service.dart';
 import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/domain/models/chat_models.dart';
+import 'package:lori/domain/models/task_event_models.dart';
 import 'package:lori/domain/persona/persona_provider.dart';
 import 'package:lori/domain/prompt_builder.dart';
 import 'package:lori/engine/fake_engine.dart';
@@ -174,6 +175,75 @@ void main() {
       final msgs = await db.getMessagesForConversation(conv.id);
       expect(msgs.last.status, MessageStatus.done);
       expect(msgs.last.content, contains('#include <stdio.h>'));
+    });
+
+    test('ChatService executes <tool> add_event and add_task fallbacks emitted by LLM', () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final tempDir = await Directory.systemTemp.createTemp('lori_tool_fb');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+      final modelFile = File('${tempDir.path}/Qwen3-0.6B-Q4_K_M.gguf');
+      await modelFile.writeAsBytes([1, 2, 3, 4]);
+
+      await db.setSetting('active_model_id', 'qwen3-0.6b-q4km');
+      await db.upsertInstalledModel(
+        InstalledModelRecord(
+          id: 'qwen3-0.6b-q4km',
+          path: modelFile.path,
+          sizeBytes: 4,
+          status: InstalledModelStatus.ready,
+          downloadedBytes: 4,
+          downloadedAt: DateTime(2026, 11, 25),
+        ),
+      );
+
+      var replyNext =
+          '<tool>{"name":"add_event","args":{"title":"Consulta","starts_at":"2026-11-18T15:00:00"}}</tool>';
+      final engine = FakeEngine(
+        tokenDelay: Duration.zero,
+        customResponder: (_) => replyNext,
+      );
+      final chatService = ChatService(
+        db: db,
+        engine: engine,
+        actionRouter: ActionRouter(
+          timeParser: const PtBrTimeParser(),
+          intentLauncher: _NoOpIntentLauncher(),
+          dataStore: db,
+        ),
+      );
+
+      final conv = await db.createConversation(
+        title: 'Tool fallback',
+        modelId: 'qwen3-0.6b-q4km',
+      );
+
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Preciso ir ao médico dia 18 às 15h',
+      );
+      final events = await db.listEvents();
+      expect(events.length, 1);
+      expect(events.first.title, 'Consulta');
+      expect(events.first.startsAt, DateTime(2026, 11, 18, 15, 0));
+
+      replyNext =
+          '<tool>{"name":"add_task","args":{"title":"Estudar Dart","description":"Capítulo 4","due_at":"amanhã"}}</tool>';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Quero estudar Dart depois',
+      );
+      final tasks = await db.listTasks(onlyPending: true);
+      expect(tasks.length, 1);
+      expect(tasks.first.title, 'Estudar Dart');
+      expect(tasks.first.description, 'Capítulo 4');
+      expect(tasks.first.status, TaskStatus.inProgress);
+      expect(tasks.first.dueAt, isNotNull);
     });
   });
 }

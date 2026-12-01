@@ -108,6 +108,22 @@ void main() {
       final res = parser.parseDateTime('alarme às 7')!;
       expect(res.isAmbiguousPeriod, isTrue);
     });
+
+    test('Parses explicit dates: "15/12 às 14h", "dia 20 às 9h30", "10 de dezembro", "até amanhã"', () {
+      final d1 = parser.parseDateTime('15/12 às 14h')!;
+      expect(d1.dateTime, DateTime(2026, 12, 15, 14, 0));
+      expect(d1.isAmbiguousPeriod, isFalse);
+
+      final d2 = parser.parseDateTime('dia 20 às 9h30')!;
+      expect(d2.dateTime, DateTime(2026, 11, 20, 9, 30));
+      expect(d2.isAmbiguousPeriod, isFalse);
+
+      final d3 = parser.parseDateOnly('10 de dezembro')!;
+      expect(d3, DateTime(2026, 12, 10, 23, 59));
+
+      final d4 = parser.parseDateOnly('até amanhã')!;
+      expect(d4, DateTime(2026, 11, 17, 23, 59));
+    });
   });
 
   group('Phase 8 End-to-End Acceptance Flow (Section 7.5)', () {
@@ -207,6 +223,81 @@ void main() {
       );
       final msgs = await db.getMessagesForConversation(conv.id);
       expect(msgs.last.content, 'O resultado é **36**.');
+    });
+
+    test('Schedules natural-language appointments into events table for Agenda', () async {
+      final conv = await db.createConversation(
+        title: 'Agenda',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Lori, pode agendar um compromisso no dentista amanhã às 14h?',
+      );
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Marque uma reunião sexta às 10h30',
+      );
+
+      final events = await db.listEvents();
+      expect(events.length, 2);
+      expect(events[0].title, 'Dentista');
+      expect(events[0].startsAt, DateTime(2026, 11, 17, 14, 0));
+      expect(events[1].title, 'Reunião');
+      expect(events[1].startsAt, DateTime(2026, 11, 20, 10, 30));
+    });
+
+    test('Schedules appointment when date has no time by asking clarify_time first', () async {
+      final conv = await db.createConversation(
+        title: 'Agenda follow-up',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'agendar dentista amanhã',
+      );
+
+      var events = await db.listEvents();
+      expect(events, isEmpty);
+
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'às 15h',
+      );
+
+      events = await db.listEvents();
+      expect(events.length, 1);
+      expect(events.first.title, 'Dentista');
+      expect(events.first.startsAt, DateTime(2026, 11, 17, 15, 0));
+    });
+
+    test('Creates rich tasks from natural chat with optional deadline and description', () async {
+      final conv = await db.createConversation(
+        title: 'Tarefas',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Lori, cria uma tarefa para revisar o relatório até amanhã',
+      );
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Adicionar tarefa comprar café com descrição torra média',
+      );
+
+      final tasks = await db.listTasks(onlyPending: true);
+      expect(tasks.length, 2);
+
+      final coffee = tasks.firstWhere((t) => t.title.contains('comprar café'));
+      expect(coffee.status, TaskStatus.inProgress);
+      expect(coffee.description, 'torra média');
+
+      final report = tasks.firstWhere((t) => t.title.contains('revisar o relatório'));
+      expect(report.status, TaskStatus.inProgress);
+      expect(report.dueAt, DateTime(2026, 11, 17, 23, 59));
     });
   });
 }
