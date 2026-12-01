@@ -187,5 +187,62 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
+
+    testWidgets('ChatInputBar expands vertically up to maxLines and scrolls internally on long text', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        buildTestable(
+          Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: ChatInputBar(
+                  controller: controller,
+                  onSend: () {},
+                ),
+              ),
+            ),
+          ),
+          db,
+        ),
+      );
+      await tester.pump();
+
+      final singleLineHeight = tester.getSize(find.byType(ChatInputBar)).height;
+      expect(singleLineHeight, greaterThanOrEqualTo(54));
+
+      // 3 lines should expand vertically
+      await tester.enterText(
+        find.byType(TextField),
+        'Linha 1\nLinha 2\nLinha 3',
+      );
+      await tester.pump();
+      final threeLinesHeight = tester.getSize(find.byType(ChatInputBar)).height;
+      expect(threeLinesHeight, greaterThan(singleLineHeight));
+
+      // 12 lines should cap at a comfortable height and enable internal scroll
+      final twelveLines = List.generate(12, (i) => 'Linha ${i + 1}').join('\n');
+      await tester.enterText(find.byType(TextField), twelveLines);
+      await tester.pump();
+      final cappedHeight = tester.getSize(find.byType(ChatInputBar)).height;
+      expect(cappedHeight, greaterThan(threeLinesHeight));
+      expect(cappedHeight, lessThanOrEqualTo(180));
+      expect(find.byType(RawScrollbar), findsOneWidget);
+
+      final textField = tester.widget<TextField>(find.byType(TextField));
+      expect(textField.scrollController, isNotNull);
+      expect(textField.scrollController!.position.maxScrollExtent, greaterThan(0));
+
+      // Clearing controller shrinks back to 1-line height
+      controller.clear();
+      await tester.pump();
+      final resetHeight = tester.getSize(find.byType(ChatInputBar)).height;
+      expect(resetHeight, equals(singleLineHeight));
+    });
   });
 }

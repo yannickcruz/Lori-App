@@ -56,6 +56,7 @@ abstract final class LoriTokens {
   static const double radiusTile = 13.0;
   static const double radiusChip = 23.0;
   static const double radiusInput = 28.0;
+  static const double radiusInputExpanded = 24.0;
   static const double radiusBubble = 18.0;
   static const double radiusBubbleTail = 4.0;
   static const double radiusFooter = 14.0;

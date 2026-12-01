@@ -302,10 +302,13 @@ class QuickReplyChip extends StatelessWidget {
   }
 }
 
-class ChatInputBar extends StatelessWidget {
+/// Expandable chat composer bar that grows vertically up to [maxLines]
+/// and reveals an internal scrollbar once the text exceeds the comfortable cap.
+class ChatInputBar extends StatefulWidget {
   final TextEditingController controller;
   final bool isGenerating;
   final bool enabled;
+  final int maxLines;
   final VoidCallback onSend;
   final VoidCallback? onStop;
   final VoidCallback? onEmojiTap;
@@ -315,26 +318,41 @@ class ChatInputBar extends StatelessWidget {
     required this.controller,
     this.isGenerating = false,
     this.enabled = true,
+    this.maxLines = 5,
     required this.onSend,
     this.onStop,
     this.onEmojiTap,
   });
 
   @override
+  State<ChatInputBar> createState() => _ChatInputBarState();
+}
+
+class _ChatInputBarState extends State<ChatInputBar> {
+  final ScrollController _inputScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _inputScrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Container(
-      height: 54,
+      constraints: const BoxConstraints(minHeight: 54),
       padding: const EdgeInsets.fromLTRB(6, 4, 5, 4),
       decoration: BoxDecoration(
         color: LoriTokens.surfaceInputInner,
-        borderRadius: BorderRadius.circular(LoriTokens.radiusInput),
+        borderRadius: BorderRadius.circular(LoriTokens.radiusInputExpanded),
         border: Border.all(color: LoriTokens.borderAccent, width: 1.2),
         boxShadow: LoriTokens.subtleGlow,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           IconButton(
-            onPressed: onEmojiTap,
+            onPressed: widget.onEmojiTap,
             icon: const Icon(
               Icons.sentiment_satisfied_alt_outlined,
               color: LoriTokens.accentSoft,
@@ -343,29 +361,39 @@ class ChatInputBar extends StatelessWidget {
             tooltip: 'Emoji',
           ),
           Expanded(
-            child: TextField(
-              controller: controller,
-              enabled: enabled,
-              style: LoriTypography.messageBody.copyWith(fontSize: 15),
-              cursorColor: LoriTokens.accent,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) {
-                if (!isGenerating && enabled) {
-                  onSend();
-                }
-              },
-              decoration: const InputDecoration(
-                hintText: 'Digite sua mensagem...',
-                hintStyle: LoriTypography.inputHint,
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(vertical: 8),
+            child: RawScrollbar(
+              controller: _inputScrollController,
+              thumbVisibility: true,
+              thickness: 3.5,
+              radius: const Radius.circular(8),
+              thumbColor: LoriTokens.accent.withValues(alpha: 0.55),
+              padding: const EdgeInsets.only(right: 2, top: 6, bottom: 6),
+              child: TextField(
+                controller: widget.controller,
+                scrollController: _inputScrollController,
+                enabled: widget.enabled,
+                minLines: 1,
+                maxLines: widget.maxLines,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                textCapitalization: TextCapitalization.sentences,
+                style: LoriTypography.messageBody.copyWith(fontSize: 15),
+                cursorColor: LoriTokens.accent,
+                decoration: const InputDecoration(
+                  hintText: 'Digite sua mensagem...',
+                  hintStyle: LoriTypography.inputHint,
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.fromLTRB(0, 10, 8, 10),
+                ),
               ),
             ),
           ),
           const SizedBox(width: 6),
           GestureDetector(
-            onTap: isGenerating ? onStop : (enabled ? onSend : null),
+            onTap: widget.isGenerating
+                ? widget.onStop
+                : (widget.enabled ? widget.onSend : null),
             child: Container(
               width: 44,
               height: 44,
@@ -375,7 +403,7 @@ class ChatInputBar extends StatelessWidget {
                 boxShadow: LoriTokens.sendButtonGlow,
               ),
               child: Icon(
-                isGenerating ? Icons.stop_rounded : Icons.send_rounded,
+                widget.isGenerating ? Icons.stop_rounded : Icons.send_rounded,
                 color: LoriTokens.bgDeep,
                 size: 22,
               ),
