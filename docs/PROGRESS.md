@@ -32,3 +32,10 @@ Checklist de acompanhamento das fases do `AGENT_GUIDE.md`.
 - [x] **Etapa 3 — Semântica PT-BR e `ToolDataStore` completo**: `TaskStatusResolver`, `TaskMatcher` e `updateTask`/`deleteTask`/`getTaskById` no `AppDatabase`
 - [x] **Etapa 4 — CRUD completo de tarefas no chat**: Regras determinísticas, `<tool>` fallbacks, desambiguação por Quick Replies, mapeamento semântico em `PersonaProvider` e injeção compacta de tarefas no `ChatService`
 - [x] **Etapa 5 — Documentação e validação final**: Atualização de `DECISIONS.md` e `PROGRESS.md`, `dart analyze` e `flutter test` 100% verdes (sem build de APK)
+
+## Armazenamento Público de Modelos (`Lori/models`)
+
+- [x] **Etapa 1 — Permissões e `ModelStorageService`**: Permissões Android 8–16 no `AndroidManifest.xml`, criação da pasta própria `Lori/models` com `.nomedia` e provider dedicado
+- [x] **Etapa 2 — `ModelManager` com migração e descoberta**: Migração segura entre partições da pasta privada antiga para `Lori/models` e reconexão automática de `.gguf` em disco
+- [x] **Etapa 3 — UX na `ModelsScreen` e `HomeScreen`**: Diálogo explicativo de permissão, card com caminho visível `Armazenamento interno/Lori/models` e botão **Verificar pasta**
+- [x] **Etapa 4 — Documentação e validação final**: Atualização de `DECISIONS.md` e `PROGRESS.md`, `dart analyze` e `flutter test` 100% verdes
