@@ -217,8 +217,28 @@ class ChatService {
 
       _status = ChatStatus.generating;
 
+      final recentTasks = await db.listTasks();
+      final taskContextBuffer = StringBuffer();
+      if (recentTasks.isNotEmpty) {
+        taskContextBuffer.writeln(
+          'Tarefas cadastradas do usuário (use estes títulos exatos ao emitir tools de tarefa):',
+        );
+        for (final t in recentTasks.take(15)) {
+          taskContextBuffer.writeln('- #${t.id} "${t.title}" [${t.status.labelPt}]');
+        }
+      }
+
+      final combinedCustomAddition = [
+        if (customPersona != null && customPersona.trim().isNotEmpty)
+          customPersona.trim(),
+        if (taskContextBuffer.isNotEmpty) taskContextBuffer.toString().trim(),
+      ].join('\n\n');
+
       final builder = PromptBuilder(
-        personaProvider: PersonaProvider(customAddition: customPersona),
+        personaProvider: PersonaProvider(
+          customAddition:
+              combinedCustomAddition.isEmpty ? null : combinedCustomAddition,
+        ),
       );
       final turns = builder.buildTurns(
         history: history,

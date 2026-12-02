@@ -4,6 +4,7 @@ import '../domain/models/task_event_models.dart';
 import '../domain/timer_service.dart';
 import 'pending_action.dart';
 import 'pt_br_time_parser.dart';
+import 'task_semantics.dart';
 import 'tools/lori_tools.dart';
 
 /// Hybrid router (Section 7.2 & 7.4):
@@ -147,6 +148,10 @@ class ActionRouter {
         );
       }
       return ActionRouteResult.unhandled;
+    }
+
+    if (pending.tool == 'task_disambiguation') {
+      return _resolveTaskDisambiguation(pending, userReply);
     }
 
     if (pending.tool == 'open_clock') {
@@ -457,23 +462,18 @@ class ActionRouter {
       }
     }
 
-    // 4. List tasks ("listar tarefas", "minhas tarefas")
-    if (RegExp(
-      r'\b(listar\s+tarefas|minhas\s+tarefas|quais\s+são\s+minhas\s+tarefas|quais\s+sao\s+minhas\s+tarefas)\b',
-    ).hasMatch(lower)) {
-      final tasks = await dataStore.listTasks(onlyPending: true);
-      if (tasks.isEmpty) {
-        return const ActionRouteResult(
-          handled: true,
-          responseText: 'Você não tem nenhuma tarefa em andamento no momento.',
-        );
-      }
-      final listText = tasks.map((t) => '• ${t.title}').join('\n');
-      return ActionRouteResult(
-        handled: true,
-        responseText: 'Aqui estão suas tarefas em andamento:\n\n$listText',
-      );
-    }
+    // 4. Task CRUD rules (list -> delete -> update status -> edit -> add)
+    final listTasksResult = await _tryHandleListTasks(text);
+    if (listTasksResult != null) return listTasksResult;
+
+    final deleteTaskResult = await _tryHandleDeleteTask(text);
+    if (deleteTaskResult != null) return deleteTaskResult;
+
+    final updateStatusResult = await _tryHandleUpdateTaskStatus(text);
+    if (updateStatusResult != null) return updateStatusResult;
+
+    final editTaskResult = await _tryHandleUpdateTask(text);
+    if (editTaskResult != null) return editTaskResult;
 
     // 5. Add task ("Lori, cria uma tarefa...", "anotar tarefa comprar pão")
     final taskResult = await _tryHandleAddTask(text);
@@ -574,6 +574,68 @@ class ActionRouter {
             handled: true,
             responseText: _formatTaskConfirmation(task),
           );
+        case 'list_tasks':
+          final rawFilter = (args['filter'] as String?)?.trim() ?? 'in_progress';
+          return await _listTasksByFilter(rawFilter);
+        case 'update_task_status':
+          final query =
+              ((args['query'] ?? args['title']) as String?)?.trim();
+          final id = (args['id'] as num?)?.toInt();
+          final rawStatus = (args['status'] as String?)?.trim();
+          if (rawStatus == null || rawStatus.isEmpty) {
+            return ActionRouteResult.unhandled;
+          }
+          final targetStatus = TaskStatusResolver.parse(rawStatus);
+          if (targetStatus == null) return ActionRouteResult.unhandled;
+          return await _executeUpdateTaskStatus(
+            id: id,
+            query: query,
+            targetStatus: targetStatus,
+          );
+        case 'complete_task':
+          final query =
+              ((args['query'] ?? args['title']) as String?)?.trim();
+          final id = (args['id'] as num?)?.toInt();
+          return await _executeUpdateTaskStatus(
+            id: id,
+            query: query,
+            targetStatus: TaskStatus.done,
+          );
+        case 'update_task':
+          final id = (args['id'] as num?)?.toInt();
+          final query =
+              ((args['query'] ?? args['title']) as String?)?.trim();
+          final newTitle = (args['new_title'] ?? args['title']) as String?;
+          final hasDesc = args.containsKey('description');
+          final rawDesc = (args['description'] as String?)?.trim();
+          final hasDue = args.containsKey('due_at');
+          final rawDue = (args['due_at'] as String?)?.trim();
+          DateTime? parsedDue;
+          if (rawDue != null && rawDue.isNotEmpty) {
+            parsedDue = DateTime.tryParse(rawDue) ??
+                timeParser.parseDateTime(rawDue)?.dateTime ??
+                timeParser.parseDateOnly(rawDue);
+          }
+          final rawStatus = (args['status'] as String?)?.trim();
+          final parsedStatus =
+              rawStatus != null ? TaskStatusResolver.parse(rawStatus) : null;
+          return await _executeUpdateTask(
+            id: id,
+            query: query,
+            newTitle: id == null && args['new_title'] == null
+                ? null
+                : newTitle?.trim(),
+            updateDescription: hasDesc,
+            newDescription: rawDesc,
+            updateDueAt: hasDue,
+            newDueAt: parsedDue,
+            newStatus: parsedStatus,
+          );
+        case 'delete_task':
+          final id = (args['id'] as num?)?.toInt();
+          final query =
+              ((args['query'] ?? args['title']) as String?)?.trim();
+          return await _executeDeleteTask(id: id, query: query);
         case 'add_event':
           final title = (args['title'] as String?)?.trim();
           final rawStart = (args['starts_at'] as String?)?.trim();
@@ -617,6 +679,600 @@ class ActionRouter {
       return ActionRouteResult.unhandled;
     }
 
+    return ActionRouteResult.unhandled;
+  }
+
+  Future<ActionRouteResult?> _tryHandleListTasks(String originalText) async {
+    final lower = _stripConversationalLead(originalText).toLowerCase();
+    final norm = normalizePtBr(lower);
+
+    final asksHistory = RegExp(
+      r'\b(historico de tarefas|tarefas antigas|tarefas arquivadas|ver historico)\b',
+    ).hasMatch(norm);
+    if (asksHistory) {
+      return _listTasksByFilter('history');
+    }
+
+    final asksNotCompleted = RegExp(
+      r'\b(tarefas nao concluidas|tarefas fracassadas|tarefas incompletas)\b',
+    ).hasMatch(norm);
+    if (asksNotCompleted) {
+      return _listTasksByFilter('not_completed');
+    }
+
+    final asksDone = RegExp(
+      r'\b(tarefas feitas|tarefas concluidas|tarefas finalizadas)\b',
+    ).hasMatch(norm);
+    if (asksDone) {
+      return _listTasksByFilter('done');
+    }
+
+    final asksAll = RegExp(
+      r'\b(todas as minhas tarefas|todas as tarefas|listar todas)\b',
+    ).hasMatch(norm) &&
+        norm.contains('tarefa');
+    if (asksAll) {
+      return _listTasksByFilter('all');
+    }
+
+    final asksPending = RegExp(
+      r'\b(listar tarefas|minhas tarefas|quais sao minhas tarefas|tarefas em andamento|tarefas pendentes|ver tarefas)\b',
+    ).hasMatch(norm);
+    if (asksPending) {
+      return _listTasksByFilter('in_progress');
+    }
+
+    return null;
+  }
+
+  Future<ActionRouteResult> _listTasksByFilter(String rawFilter) async {
+    final norm = normalizePtBr(rawFilter);
+    final List<TaskItem> tasks;
+    final String header;
+    final String emptyMsg;
+    final bool includeStatus;
+
+    if (norm == 'history' || norm == 'historico') {
+      tasks = await dataStore.listTasks(onlyPending: false, onlyHistory: true);
+      header = 'Aqui estão suas tarefas no **Histórico**:';
+      emptyMsg = 'Nenhuma tarefa no histórico no momento.';
+      includeStatus = true;
+    } else if (norm == 'all' || norm == 'todas') {
+      tasks = await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+      header = 'Aqui estão todas as suas tarefas:';
+      emptyMsg = 'Você ainda não tem tarefas cadastradas.';
+      includeStatus = true;
+    } else {
+      final parsedStatus = TaskStatusResolver.parse(rawFilter);
+      if (parsedStatus == TaskStatus.done) {
+        final history =
+            await dataStore.listTasks(onlyPending: false, onlyHistory: true);
+        tasks = history.where((t) => t.status == TaskStatus.done).toList();
+        header = 'Aqui estão suas tarefas marcadas como **Feito**:';
+        emptyMsg = 'Nenhuma tarefa marcada como Feito no momento.';
+        includeStatus = false;
+      } else if (parsedStatus == TaskStatus.notCompleted) {
+        final history =
+            await dataStore.listTasks(onlyPending: false, onlyHistory: true);
+        tasks =
+            history.where((t) => t.status == TaskStatus.notCompleted).toList();
+        header = 'Aqui estão suas tarefas marcadas como **Não concluído**:';
+        emptyMsg = 'Nenhuma tarefa marcada como Não concluído no momento.';
+        includeStatus = false;
+      } else {
+        tasks = await dataStore.listTasks(onlyPending: true);
+        header = 'Aqui estão suas tarefas em andamento:';
+        emptyMsg = 'Você não tem nenhuma tarefa em andamento no momento.';
+        includeStatus = false;
+      }
+    }
+
+    if (tasks.isEmpty) {
+      return ActionRouteResult(handled: true, responseText: emptyMsg);
+    }
+
+    final lines = tasks.map((t) {
+      final statusSuffix = includeStatus ? ' [${t.status.labelPt}]' : '';
+      final dueSuffix = t.dueAt != null
+          ? ' (prazo: ${_formatDateDdMmYyyy(t.dueAt!)})'
+          : '';
+      return '• **${t.title}**$statusSuffix$dueSuffix';
+    }).join('\n');
+
+    return ActionRouteResult(
+      handled: true,
+      responseText: '$header\n\n$lines',
+    );
+  }
+
+  Future<ActionRouteResult?> _tryHandleDeleteTask(String originalText) async {
+    final cleanedLead = _stripConversationalLead(originalText);
+
+    final deleteWithTaskRegex = RegExp(
+      r'^(?:excluir|exclua|exclui|apagar|apague|apaga|deletar|delete|deleta|remover|remova|remove|tirar|tire)\s+(?:(?:a|minha|essa|esta)\s+)?tarefa\s*(?:chamada\s+|com\s+nome\s+)?[:\-]?\s*(.+)$',
+      caseSensitive: false,
+    );
+    final deleteFromTasksRegex = RegExp(
+      r'^(?:excluir|exclua|exclui|apagar|apague|apaga|deletar|delete|deleta|remover|remova|remove|tirar|tire)\s+(?:a\s+|o\s+)?(.+?)\s+das?\s+(?:minhas\s+)?tarefas?$',
+      caseSensitive: false,
+    );
+
+    String? rawQuery;
+    final m1 = deleteWithTaskRegex.firstMatch(cleanedLead);
+    if (m1 != null) {
+      rawQuery = m1.group(1)?.trim();
+    } else {
+      final m2 = deleteFromTasksRegex.firstMatch(cleanedLead);
+      if (m2 != null) {
+        rawQuery = m2.group(1)?.trim();
+      }
+    }
+
+    if (rawQuery == null || rawQuery.isEmpty) return null;
+    final query = rawQuery.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+    if (query.isEmpty) return null;
+
+    return _executeDeleteTask(query: query);
+  }
+
+  Future<ActionRouteResult?> _tryHandleUpdateTaskStatus(
+    String originalText,
+  ) async {
+    final cleanedLead = _stripConversationalLead(originalText);
+
+    // 1. Explicit status target: "marque a tarefa X como concluído"
+    final explicitStatusRegex = RegExp(
+      r'^(?:marcar|marque|marca|colocar|coloque|coloca|mudar|mude|muda|alterar|altere|altera|definir|defina|define|passar|passe|mover|mova)\s+(?:(?:a|minha|essa|esta)\s+tarefa\s+)?(.+?)\s+(?:como|para|pra)\s+(.+)$',
+      caseSensitive: false,
+    );
+    final emAndamentoRegex = RegExp(
+      r'^(?:marcar|marque|marca|colocar|coloque|coloca|mudar|mude|muda|alterar|altere|altera|passar|passe|mover|mova)\s+(?:(?:a|minha|essa|esta)\s+tarefa\s+)?(.+?)\s+(em\s+andamento|em\s+progresso)$',
+      caseSensitive: false,
+    );
+
+    final statusMatch =
+        explicitStatusRegex.firstMatch(cleanedLead) ??
+        emAndamentoRegex.firstMatch(cleanedLead);
+    if (statusMatch != null) {
+      final rawQuery = statusMatch.group(1)?.trim() ?? '';
+      final rawStatus = statusMatch.group(2)?.trim() ?? '';
+      final isFieldEditPrefix = RegExp(
+        r'^(?:o\s+nome|nome|a\s+descri[cç][aã]o|descri[cç][aã]o|o\s+prazo|prazo)\b',
+        caseSensitive: false,
+      ).hasMatch(rawQuery);
+      final targetStatus = TaskStatusResolver.parse(rawStatus);
+      if (!isFieldEditPrefix && targetStatus != null && rawQuery.isNotEmpty) {
+        return _executeUpdateTaskStatus(
+          query: rawQuery.replaceFirst(RegExp(r'[?!.]+$'), '').trim(),
+          targetStatus: targetStatus,
+        );
+      }
+    }
+
+    // 2. Implicit completion verbs ("concluir a tarefa X", "já fiz a tarefa X")
+    final implicitDoneWithTask = RegExp(
+      r'^(?:concluir|conclua|conclui|finalizar|finalize|finaliza|terminar|termine|termina|completar|complete|completa|dar\s+baixa\s+(?:na|em)|j[áa]\s+fiz|terminei|completei|finalizei|conclu[íi])\s+(?:(?:a|minha|essa|esta)\s+)?tarefa\s+(.+)$',
+      caseSensitive: false,
+    ).firstMatch(cleanedLead);
+    if (implicitDoneWithTask != null) {
+      final query = implicitDoneWithTask
+          .group(1)!
+          .replaceFirst(RegExp(r'[?!.]+$'), '')
+          .trim();
+      if (query.isNotEmpty) {
+        return _executeUpdateTaskStatus(
+          query: query,
+          targetStatus: TaskStatus.done,
+        );
+      }
+    }
+
+    // Colloquial completion without the word "tarefa": only triggers if a task actually matches!
+    final implicitDoneFree = RegExp(
+      r'^(?:j[áa]\s+fiz|terminei|completei|finalizei|conclu[íi])\s+(?:o\s+|a\s+)?(.+)$',
+      caseSensitive: false,
+    ).firstMatch(cleanedLead);
+    if (implicitDoneFree != null) {
+      final query = implicitDoneFree
+          .group(1)!
+          .replaceFirst(RegExp(r'[?!.]+$'), '')
+          .trim();
+      if (query.isNotEmpty) {
+        final allTasks =
+            await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+        final matches = TaskMatcher.findMatches(
+          allTasks,
+          query,
+          preferredStatus: TaskStatus.inProgress,
+        );
+        if (matches.isNotEmpty) {
+          return _executeUpdateTaskStatus(
+            query: query,
+            targetStatus: TaskStatus.done,
+          );
+        }
+      }
+    }
+
+    // 3. Implicit failure ("não consegui fazer a tarefa X", "fracassei na tarefa X")
+    final implicitFail = RegExp(
+      r'^(?:n[ãa]o\s+consegui(?:\s+(?:fazer|terminar|concluir))?|fracassei\s+(?:na|em)|desisti\s+(?:da|de))\s+(?:(?:a|da|minha|essa|esta)\s+)?tarefa\s+(.+)$',
+      caseSensitive: false,
+    ).firstMatch(cleanedLead);
+    if (implicitFail != null) {
+      final query = implicitFail
+          .group(1)!
+          .replaceFirst(RegExp(r'[?!.]+$'), '')
+          .trim();
+      if (query.isNotEmpty) {
+        return _executeUpdateTaskStatus(
+          query: query,
+          targetStatus: TaskStatus.notCompleted,
+        );
+      }
+    }
+
+    // 4. Implicit reopen ("reabrir a tarefa X", "retomar a tarefa X")
+    final implicitReopen = RegExp(
+      r'^(?:reabrir|reabra|reabri|retomar|retome|desmarcar|desmarque)\s+(?:(?:a|minha|essa|esta)\s+)?tarefa\s+(.+)$',
+      caseSensitive: false,
+    ).firstMatch(cleanedLead);
+    if (implicitReopen != null) {
+      final query = implicitReopen
+          .group(1)!
+          .replaceFirst(RegExp(r'[?!.]+$'), '')
+          .trim();
+      if (query.isNotEmpty) {
+        return _executeUpdateTaskStatus(
+          query: query,
+          targetStatus: TaskStatus.inProgress,
+        );
+      }
+    }
+
+    return null;
+  }
+
+  Future<ActionRouteResult?> _tryHandleUpdateTask(String originalText) async {
+    final cleanedLead = _stripConversationalLead(originalText);
+
+    // 1. Update deadline: "alterar prazo da tarefa X para sexta"
+    final updateDueRegex = RegExp(
+      r'^(?:alterar|altere|altera|mudar|mude|muda|editar|edite|definir|defina|atualizar|atualize)\s+(?:o\s+)?prazo\s+(?:da\s+tarefa\s+)(.+?)\s+(?:para|pra)\s+(.+)$',
+      caseSensitive: false,
+    );
+    final dueMatch = updateDueRegex.firstMatch(cleanedLead);
+    if (dueMatch != null) {
+      final query =
+          dueMatch.group(1)!.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+      final dateExpr =
+          dueMatch.group(2)!.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+      final parsedDue = timeParser.parseDateTime(dateExpr)?.dateTime ??
+          timeParser.parseDateOnly(dateExpr);
+      if (parsedDue == null) {
+        return ActionRouteResult(
+          handled: true,
+          responseText:
+              'Não entendi a data "$dateExpr" para o novo prazo. Tente algo como "amanhã" ou "15/12".',
+        );
+      }
+      return _executeUpdateTask(
+        query: query,
+        updateDueAt: true,
+        newDueAt: parsedDue,
+      );
+    }
+
+    final clearDueRegex = RegExp(
+      r'^(?:remover|remova|limpar|limpe|tirar|tire)\s+(?:o\s+)?prazo\s+(?:da\s+tarefa\s+)(.+)$',
+      caseSensitive: false,
+    );
+    final clearDueMatch = clearDueRegex.firstMatch(cleanedLead);
+    if (clearDueMatch != null) {
+      final query =
+          clearDueMatch.group(1)!.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+      return _executeUpdateTask(
+        query: query,
+        updateDueAt: true,
+        newDueAt: null,
+      );
+    }
+
+    // 2. Update description: "alterar descrição da tarefa X para Y"
+    final updateDescRegex = RegExp(
+      r'^(?:alterar|altere|altera|mudar|mude|muda|editar|edite|adicionar|adicione|definir|defina|atualizar|atualize)\s+(?:a\s+)?descri[cç][aã]o\s+(?:da\s+tarefa\s+)(.+?)\s+(?:para|pra|como)\s+(.+)$',
+      caseSensitive: false,
+    );
+    final descMatch = updateDescRegex.firstMatch(cleanedLead);
+    if (descMatch != null) {
+      final query =
+          descMatch.group(1)!.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+      final newDesc =
+          descMatch.group(2)!.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+      return _executeUpdateTask(
+        query: query,
+        updateDescription: true,
+        newDescription: newDesc,
+      );
+    }
+
+    // 3. Rename task: "editar tarefa X para Y" / "mudar nome da tarefa X para Y"
+    final renameRegex = RegExp(
+      r'^(?:editar|edite|edita|renomear|renomeie|renomeia|alterar|altere|altera|mudar|mude|muda|trocar|troque)\s+(?:(?:o\s+)?nome\s+(?:da\s+)?)?(?:(?:a|da|minha|essa|esta)\s+)?tarefa\s+(.+?)\s+(?:para|pra)\s+(.+)$',
+      caseSensitive: false,
+    );
+    final renameMatch = renameRegex.firstMatch(cleanedLead);
+    if (renameMatch != null) {
+      final query =
+          renameMatch.group(1)!.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+      final newTitle =
+          renameMatch.group(2)!.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
+      if (query.isNotEmpty && newTitle.isNotEmpty) {
+        return _executeUpdateTask(query: query, newTitle: newTitle);
+      }
+    }
+
+    return null;
+  }
+
+  Future<ActionRouteResult> _executeUpdateTaskStatus({
+    int? id,
+    String? query,
+    required TaskStatus targetStatus,
+  }) async {
+    final TaskItem? resolved;
+    if (id != null) {
+      resolved = await dataStore.getTaskById(id);
+      if (resolved == null) {
+        return ActionRouteResult(
+          handled: true,
+          responseText: 'Não encontrei a tarefa #$id.',
+        );
+      }
+    } else {
+      final q = query?.trim() ?? '';
+      if (q.isEmpty) return ActionRouteResult.unhandled;
+      final allTasks =
+          await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+      final matches = TaskMatcher.findMatches(
+        allTasks,
+        q,
+        preferredStatus:
+            targetStatus.isArchived ? TaskStatus.inProgress : null,
+        preferArchived: targetStatus == TaskStatus.inProgress,
+      );
+      if (matches.isEmpty) {
+        return ActionRouteResult(
+          handled: true,
+          responseText: 'Não encontrei nenhuma tarefa parecida com **$q**.',
+          quickReplies: const ['Minhas tarefas'],
+        );
+      }
+      if (matches.length > 1) {
+        final candidates = matches.take(4).toList();
+        return ActionRouteResult(
+          handled: true,
+          responseText:
+              'Encontrei mais de uma tarefa para "$q". Qual delas você quer marcar como **${targetStatus.labelPt}**?',
+          quickReplies: candidates.map((t) => t.title).toList(),
+          pendingAction: PendingAction(
+            tool: 'task_disambiguation',
+            step: 'update_task_status',
+            args: {
+              'candidateIds': candidates.map((t) => t.id).toList(),
+              'targetStatus': targetStatus.storageValue,
+            },
+          ),
+        );
+      }
+      resolved = matches.first;
+    }
+
+    await dataStore.updateTaskStatus(resolved.id, targetStatus);
+    final msg = targetStatus.isArchived
+        ? 'Tarefa **${resolved.title}** marcada como **${targetStatus.labelPt}** e movida para a aba **Histórico** em Minhas Tarefas.'
+        : 'Tarefa **${resolved.title}** reaberta em **Em Andamento** em Minhas Tarefas.';
+    return ActionRouteResult(handled: true, responseText: msg);
+  }
+
+  Future<ActionRouteResult> _executeDeleteTask({
+    int? id,
+    String? query,
+  }) async {
+    final TaskItem? resolved;
+    if (id != null) {
+      resolved = await dataStore.getTaskById(id);
+      if (resolved == null) {
+        return ActionRouteResult(
+          handled: true,
+          responseText: 'Não encontrei a tarefa #$id.',
+        );
+      }
+    } else {
+      final q = query?.trim() ?? '';
+      if (q.isEmpty) return ActionRouteResult.unhandled;
+      final allTasks =
+          await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+      final matches = TaskMatcher.findMatches(allTasks, q);
+      if (matches.isEmpty) {
+        return ActionRouteResult(
+          handled: true,
+          responseText: 'Não encontrei nenhuma tarefa parecida com **$q**.',
+          quickReplies: const ['Minhas tarefas'],
+        );
+      }
+      if (matches.length > 1) {
+        final candidates = matches.take(4).toList();
+        return ActionRouteResult(
+          handled: true,
+          responseText:
+              'Encontrei mais de uma tarefa para "$q". Qual delas você quer excluir?',
+          quickReplies: candidates.map((t) => t.title).toList(),
+          pendingAction: PendingAction(
+            tool: 'task_disambiguation',
+            step: 'delete_task',
+            args: {
+              'candidateIds': candidates.map((t) => t.id).toList(),
+            },
+          ),
+        );
+      }
+      resolved = matches.first;
+    }
+
+    await dataStore.deleteTask(resolved.id);
+    return ActionRouteResult(
+      handled: true,
+      responseText:
+          'Tarefa **${resolved.title}** excluída de **Minhas Tarefas**.',
+    );
+  }
+
+  Future<ActionRouteResult> _executeUpdateTask({
+    int? id,
+    String? query,
+    String? newTitle,
+    bool updateDescription = false,
+    String? newDescription,
+    bool updateDueAt = false,
+    DateTime? newDueAt,
+    TaskStatus? newStatus,
+  }) async {
+    final TaskItem? resolved;
+    if (id != null) {
+      resolved = await dataStore.getTaskById(id);
+      if (resolved == null) {
+        return ActionRouteResult(
+          handled: true,
+          responseText: 'Não encontrei a tarefa #$id.',
+        );
+      }
+    } else {
+      final q = query?.trim() ?? '';
+      if (q.isEmpty) return ActionRouteResult.unhandled;
+      final allTasks =
+          await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+      final matches = TaskMatcher.findMatches(
+        allTasks,
+        q,
+        preferredStatus: TaskStatus.inProgress,
+      );
+      if (matches.isEmpty) {
+        return ActionRouteResult(
+          handled: true,
+          responseText: 'Não encontrei nenhuma tarefa parecida com **$q**.',
+          quickReplies: const ['Minhas tarefas'],
+        );
+      }
+      if (matches.length > 1) {
+        final candidates = matches.take(4).toList();
+        return ActionRouteResult(
+          handled: true,
+          responseText:
+              'Encontrei mais de uma tarefa para "$q". Qual delas você quer editar?',
+          quickReplies: candidates.map((t) => t.title).toList(),
+          pendingAction: PendingAction(
+            tool: 'task_disambiguation',
+            step: 'update_task',
+            args: {
+              'candidateIds': candidates.map((t) => t.id).toList(),
+              'newTitle': ?newTitle,
+              'updateDescription': updateDescription,
+              'newDescription': ?newDescription,
+              'updateDueAt': updateDueAt,
+              if (newDueAt != null) 'newDueAtIso': newDueAt.toIso8601String(),
+              if (newStatus != null) 'newStatus': newStatus.storageValue,
+            },
+          ),
+        );
+      }
+      resolved = matches.first;
+    }
+
+    final finalTitle =
+        (newTitle != null && newTitle.isNotEmpty) ? newTitle : resolved.title;
+    final finalDescription =
+        updateDescription ? newDescription : resolved.description;
+    final finalDueAt = updateDueAt ? newDueAt : resolved.dueAt;
+
+    await dataStore.updateTask(
+      resolved.id,
+      title: finalTitle,
+      description: finalDescription,
+      dueAt: finalDueAt,
+      status: newStatus,
+    );
+
+    final changes = <String>[
+      'Tarefa **$finalTitle** atualizada em **Minhas Tarefas**.',
+    ];
+    if (updateDescription) {
+      changes.add(
+        finalDescription != null && finalDescription.isNotEmpty
+            ? 'Descrição: $finalDescription.'
+            : 'Descrição removida.',
+      );
+    }
+    if (updateDueAt) {
+      changes.add(
+        finalDueAt != null
+            ? 'Prazo: ${_formatDateDdMmYyyy(finalDueAt)}.'
+            : 'Prazo removido.',
+      );
+    }
+    if (newStatus != null) {
+      changes.add('Status: **${newStatus.labelPt}**.');
+    }
+    return ActionRouteResult(
+      handled: true,
+      responseText: changes.join('\n'),
+    );
+  }
+
+  Future<ActionRouteResult> _resolveTaskDisambiguation(
+    PendingAction pending,
+    String userReply,
+  ) async {
+    final ids = (pending.args['candidateIds'] as List<dynamic>? ?? const [])
+        .map((e) => (e as num).toInt())
+        .toList();
+    if (ids.isEmpty) return ActionRouteResult.unhandled;
+
+    final candidates = <TaskItem>[];
+    for (final id in ids) {
+      final item = await dataStore.getTaskById(id);
+      if (item != null) candidates.add(item);
+    }
+    if (candidates.isEmpty) return ActionRouteResult.unhandled;
+
+    final matches = TaskMatcher.findMatches(candidates, userReply);
+    if (matches.isEmpty) return ActionRouteResult.unhandled;
+    final chosen = matches.first;
+
+    switch (pending.step) {
+      case 'update_task_status':
+        final rawStatus = pending.args['targetStatus'] as String?;
+        final target = TaskStatusResolver.parse(rawStatus ?? '');
+        if (target == null) return ActionRouteResult.unhandled;
+        return _executeUpdateTaskStatus(id: chosen.id, targetStatus: target);
+      case 'delete_task':
+        return _executeDeleteTask(id: chosen.id);
+      case 'update_task':
+        final dueIso = pending.args['newDueAtIso'] as String?;
+        final statusStr = pending.args['newStatus'] as String?;
+        return _executeUpdateTask(
+          id: chosen.id,
+          newTitle: pending.args['newTitle'] as String?,
+          updateDescription:
+              pending.args['updateDescription'] as bool? ?? false,
+          newDescription: pending.args['newDescription'] as String?,
+          updateDueAt: pending.args['updateDueAt'] as bool? ?? false,
+          newDueAt: dueIso != null ? DateTime.tryParse(dueIso) : null,
+          newStatus: statusStr != null
+              ? TaskStatusResolver.parse(statusStr)
+              : null,
+        );
+    }
     return ActionRouteResult.unhandled;
   }
 

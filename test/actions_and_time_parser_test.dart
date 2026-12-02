@@ -530,5 +530,115 @@ void main() {
       );
       expect(launcher.dismissTimerCalls, 1);
     });
+
+    test('Full task CRUD via natural chat with semantic status mapping and disambiguation', () async {
+      final conv = await db.createConversation(
+        title: 'CRUD de tarefas',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      // 1. Create tasks
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'criar tarefa Comprar pão',
+      );
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'criar tarefa Revisar relatório',
+      );
+      expect((await db.listTasks(onlyPending: true)).length, 2);
+
+      // 2. Semantic completion: "concluído" -> TaskStatus.done
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Marque a tarefa comprar pão como concluído',
+      );
+      var pending = await db.listTasks(onlyPending: true);
+      var history = await db.listTasks(onlyHistory: true);
+      expect(pending.map((t) => t.title), ['Revisar relatório']);
+      expect(history.map((t) => t.title), ['Comprar pão']);
+      expect(history.first.status, TaskStatus.done);
+
+      // 3. Semantic failure: "não consegui fazer" / "fracassada" -> TaskStatus.notCompleted
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'não consegui fazer a tarefa revisar relatório',
+      );
+      pending = await db.listTasks(onlyPending: true);
+      history = await db.listTasks(onlyHistory: true);
+      expect(pending, isEmpty);
+      expect(
+        history.firstWhere((t) => t.title == 'Revisar relatório').status,
+        TaskStatus.notCompleted,
+      );
+
+      // 4. List history & done/notCompleted filters
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'tarefas feitas',
+      );
+      var msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.content, contains('Comprar pão'));
+      expect(msgs.last.content, isNot(contains('Revisar relatório')));
+
+      // 5. Reopen task -> TaskStatus.inProgress
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Reabrir a tarefa comprar pão',
+      );
+      pending = await db.listTasks(onlyPending: true);
+      expect(pending.map((t) => t.title), ['Comprar pão']);
+      expect(pending.first.status, TaskStatus.inProgress);
+
+      // 6. Rename and update deadline
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Editar tarefa comprar pão para Comprar pão integral',
+      );
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Alterar prazo da tarefa comprar pão integral para amanhã',
+      );
+      pending = await db.listTasks(onlyPending: true);
+      expect(pending.first.title, 'Comprar pão integral');
+      expect(pending.first.dueAt, DateTime(2026, 11, 17, 23, 59));
+
+      // 7. Delete task
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Excluir tarefa comprar pão integral',
+      );
+      expect(
+        (await db.listTasks()).any((t) => t.title == 'Comprar pão integral'),
+        isFalse,
+      );
+
+      // 8. Disambiguation when multiple tasks match
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'criar tarefa Estudar Flutter',
+      );
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'criar tarefa Estudar Dart',
+      );
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'marcar tarefa estudar como concluída',
+      );
+      msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.quickReplies, containsAll(['Estudar Flutter', 'Estudar Dart']));
+
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Estudar Dart',
+        isQuickReply: true,
+      );
+      history = await db.listTasks(onlyHistory: true);
+      expect(
+        history.any((t) => t.title == 'Estudar Dart' && t.status == TaskStatus.done),
+        isTrue,
+      );
+    });
   });
 }

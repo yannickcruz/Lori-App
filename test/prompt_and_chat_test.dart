@@ -331,5 +331,89 @@ void main() {
       );
       expect(timerService.state.status, LoriTimerStatus.idle);
     });
+
+    test('ChatService injects existing tasks into LLM prompt and executes CRUD <tool> calls', () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final tempDir = await Directory.systemTemp.createTemp('lori_task_crud_llm');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+      final modelFile = File('${tempDir.path}/Qwen3-0.6B-Q4_K_M.gguf');
+      await modelFile.writeAsBytes([1, 2, 3, 4]);
+
+      await db.setSetting('active_model_id', 'qwen3-0.6b-q4km');
+      await db.upsertInstalledModel(
+        InstalledModelRecord(
+          id: 'qwen3-0.6b-q4km',
+          path: modelFile.path,
+          sizeBytes: 4,
+          status: InstalledModelStatus.ready,
+          downloadedBytes: 4,
+          downloadedAt: DateTime(2026, 11, 25),
+        ),
+      );
+
+      await db.addTask('Comprar pão');
+
+      List<ChatTurn>? capturedTurns;
+      var replyNext =
+          '<tool>{"name":"update_task_status","args":{"query":"Comprar pão","status":"concluído"}}</tool>';
+      final engine = FakeEngine(
+        tokenDelay: Duration.zero,
+        customResponder: (turns) {
+          capturedTurns = turns;
+          return replyNext;
+        },
+      );
+      final chatService = ChatService(
+        db: db,
+        engine: engine,
+        actionRouter: ActionRouter(
+          timeParser: const PtBrTimeParser(),
+          intentLauncher: _NoOpIntentLauncher(),
+          dataStore: db,
+        ),
+      );
+
+      final conv = await db.createConversation(
+        title: 'Task CRUD LLM',
+        modelId: 'qwen3-0.6b-q4km',
+      );
+
+      // Semantic status translation from LLM <tool> + system prompt context injection
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Já resolvi aquilo da padaria',
+      );
+      expect(capturedTurns, isNotNull);
+      expect(capturedTurns!.first.content, contains('Comprar pão'));
+
+      var allTasks = await db.listTasks();
+      expect(allTasks.single.status, TaskStatus.done);
+
+      // Edit title & description via LLM <tool>
+      replyNext =
+          '<tool>{"name":"update_task","args":{"query":"Comprar pão","new_title":"Comprar pão francês","description":"Padaria da esquina"}}</tool>';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Mude os detalhes daquele item da padaria',
+      );
+      allTasks = await db.listTasks();
+      expect(allTasks.single.title, 'Comprar pão francês');
+      expect(allTasks.single.description, 'Padaria da esquina');
+
+      // Delete via LLM <tool>
+      replyNext =
+          '<tool>{"name":"delete_task","args":{"query":"Comprar pão francês"}}</tool>';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Tira aquele item da lista agora',
+      );
+      expect(await db.listTasks(), isEmpty);
+    });
   });
 }
