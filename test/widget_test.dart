@@ -244,5 +244,38 @@ void main() {
       final resetHeight = tester.getSize(find.byType(ChatInputBar)).height;
       expect(resetHeight, equals(singleLineHeight));
     });
+
+    testWidgets('HomeScreen hero banner avoids overlap across compact, phone and tablet viewports', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const sizes = [
+        Size(320, 640),
+        Size(360, 640),
+        Size(412, 915),
+        Size(800, 1280),
+      ];
+
+      for (final size in sizes) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          buildTestable(HomeScreen(key: ValueKey('hero_${size.width}')), db),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final mascotRect = tester.getRect(find.byKey(const Key('lori_hero_mascot')));
+        final wordmarkRect = tester.getRect(find.byKey(const Key('lori_hero_wordmark')));
+        final sloganRect = tester.getRect(find.byKey(const Key('lori_hero_slogan')));
+
+        expect(mascotRect.right, lessThanOrEqualTo(wordmarkRect.left));
+        expect(mascotRect.right, lessThanOrEqualTo(sloganRect.left));
+      }
+    });
   });
 }

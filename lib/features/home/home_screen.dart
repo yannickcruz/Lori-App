@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,7 +106,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isCompact = constraints.maxHeight < 700;
-          final heroHeight = isCompact ? 175.0 : 225.0;
+          final heroHeight = (constraints.maxWidth * 0.48).clamp(
+            148.0,
+            isCompact ? 180.0 : 228.0,
+          );
 
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(
@@ -295,89 +299,127 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
+/// Responsive hero banner separating the mascot artwork from the wordmark and slogan
+/// across arbitrary viewport widths without overlapping.
 class _LoriHeroBanner extends StatelessWidget {
   const _LoriHeroBanner();
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // Subtle glowing tech circle behind mascot
-        Positioned(
-          left: 8,
-          top: 8,
-          bottom: 4,
-          width: 185,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  LoriTokens.accent.withValues(alpha: 0.22),
-                  LoriTokens.bgGlow.withValues(alpha: 0.05),
-                  Colors.transparent,
-                ],
-                stops: const [0.0, 0.65, 1.0],
-              ),
-              border: Border.all(
-                color: LoriTokens.borderSubtle,
-                width: 1,
-              ),
-            ),
-          ),
-        ),
-        // Mascot image on the left
-        Positioned(
-          left: 4,
-          top: 2,
-          bottom: 0,
-          width: 185,
-          child: Image.asset(
-            'assets/images/lori_hero.png',
-            fit: BoxFit.contain,
-            alignment: Alignment.bottomCenter,
-          ),
-        ),
-        // Wordmark + Slogan on the right
-        Positioned(
-          left: 154,
-          right: 0,
-          top: 8,
-          bottom: 4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 64),
-                  child: Image.asset(
-                    'assets/images/lori_wordmark.png',
-                    fit: BoxFit.contain,
-                    alignment: Alignment.centerLeft,
-                    errorBuilder: (_, _, _) => const Text(
-                      'Lori',
-                      style: TextStyle(
-                        fontFamily: LoriTypography.displayFamily,
-                        fontSize: 48,
-                        fontWeight: FontWeight.w700,
-                        fontStyle: FontStyle.italic,
-                        color: LoriTokens.accent,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final maxHeight = constraints.maxHeight;
+        final contentMaxWidth = math.min(maxWidth, 560.0);
+        final mascotBoxWidth = math.min(
+          (contentMaxWidth * 0.42).clamp(108.0, 210.0),
+          maxHeight * 0.98,
+        );
+        final gap = (contentMaxWidth * 0.035).clamp(10.0, 20.0);
+        final haloDiameter = math.min(mascotBoxWidth * 0.94, maxHeight * 0.92);
+        final wordmarkMaxHeight = (maxHeight * 0.30).clamp(34.0, 66.0);
+        final verticalGap = (maxHeight * 0.04).clamp(4.0, 10.0);
+        final sloganFontSize = (contentMaxWidth * 0.038).clamp(11.5, 16.0);
+
+        return Align(
+          alignment: Alignment.center,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: mascotBoxWidth,
+                  height: maxHeight,
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Center(
+                        child: SizedBox.square(
+                          dimension: haloDiameter,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  LoriTokens.accent.withValues(alpha: 0.22),
+                                  LoriTokens.bgGlow.withValues(alpha: 0.05),
+                                  Colors.transparent,
+                                ],
+                                stops: const [0.0, 0.65, 1.0],
+                              ),
+                              border: Border.all(
+                                color: LoriTokens.borderSubtle,
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      Positioned.fill(
+                        top: 2,
+                        child: Image.asset(
+                          'assets/images/lori_hero.png',
+                          key: const Key('lori_hero_mascot'),
+                          fit: BoxFit.contain,
+                          alignment: Alignment.bottomCenter,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'SUA ASSISTENTE LOCAL,\nSEMPRE COM VOCÊ',
-                style: LoriTypography.heroSlogan,
-              ),
-            ],
+                SizedBox(width: gap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: wordmarkMaxHeight),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Image.asset(
+                            'assets/images/lori_wordmark.png',
+                            key: const Key('lori_hero_wordmark'),
+                            fit: BoxFit.contain,
+                            alignment: Alignment.centerLeft,
+                            errorBuilder: (_, _, _) => const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Lori',
+                                style: TextStyle(
+                                  fontFamily: LoriTypography.displayFamily,
+                                  fontSize: 48,
+                                  fontWeight: FontWeight.w700,
+                                  fontStyle: FontStyle.italic,
+                                  color: LoriTokens.accent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: verticalGap),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'SUA ASSISTENTE LOCAL,\nSEMPRE COM VOCÊ',
+                          key: const Key('lori_hero_slogan'),
+                          style: LoriTypography.heroSlogan.copyWith(
+                            fontSize: sloganFontSize,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
