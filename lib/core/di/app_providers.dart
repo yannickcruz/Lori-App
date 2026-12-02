@@ -53,6 +53,7 @@ final modelManagerProvider = Provider<ModelManager>((ref) {
     hfClient: ref.watch(hfClientProvider),
     tokenStore: ref.watch(tokenStoreProvider),
     capabilityService: ref.watch(deviceCapabilityServiceProvider),
+    storageService: ref.watch(modelStorageServiceProvider),
   );
 });
 
