@@ -6,6 +6,7 @@ import 'package:lori/core/clock/app_clock.dart';
 import 'package:lori/data/db/app_database.dart';
 import 'package:lori/domain/chat_service.dart';
 import 'package:lori/domain/models/task_event_models.dart';
+import 'package:lori/domain/timer_service.dart';
 import 'package:lori/engine/fake_engine.dart';
 
 class RecordingIntentLauncher implements SystemIntentLauncher {
@@ -181,15 +182,18 @@ void main() {
   group('Phase 8 End-to-End Acceptance Flow (Section 7.5)', () {
     late AppDatabase db;
     late RecordingIntentLauncher launcher;
+    late LoriTimerService timerService;
     late ChatService chatService;
 
     setUp(() {
       db = AppDatabase.inMemory();
       launcher = RecordingIntentLauncher();
+      timerService = LoriTimerService(clock: fixedClock);
       final router = ActionRouter(
         timeParser: parser,
         intentLauncher: launcher,
         dataStore: db,
+        timerService: timerService,
         clock: fixedClock,
       );
       chatService = ChatService(
@@ -200,6 +204,7 @@ void main() {
     });
 
     tearDown(() async {
+      timerService.dispose();
       await db.close();
     });
 
@@ -252,12 +257,21 @@ void main() {
         modelId: 'qwen3-1.7b-q4km',
       );
 
-      // Timer
+      // Timer starts inside controllable LoriTimerService by default
       await chatService.sendMessage(
         conversationId: conv.id,
         text: 'timer de 10 minutos',
       );
-      expect(launcher.lastTimerSeconds, 600);
+      expect(timerService.state.status, LoriTimerStatus.running);
+      expect(timerService.state.totalDuration.inSeconds, 600);
+      timerService.cancel();
+
+      // Explicit request for Android Clock delegates to SystemIntentLauncher
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'timer de 5 minutos no relógio',
+      );
+      expect(launcher.lastTimerSeconds, 300);
 
       // Task
       await chatService.sendMessage(
@@ -457,6 +471,64 @@ void main() {
         msgs.last.content,
         contains('Não encontrei um app de Relógio compatível'),
       );
+    });
+
+    test('Starts, pauses, resumes, queries status and cancels in-app timer via chat', () async {
+      final conv = await db.createConversation(
+        title: 'Controle de timer',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      // Start
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'timer de 5 minutos',
+      );
+      expect(timerService.state.status, LoriTimerStatus.running);
+      var msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.quickReplies, ['Pausar timer', 'Encerrar timer']);
+
+      // Pause via natural chat command
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'pausar o timer',
+      );
+      expect(timerService.state.status, LoriTimerStatus.paused);
+      msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.content, contains('Timer pausado'));
+      expect(msgs.last.quickReplies, ['Retomar timer', 'Encerrar timer']);
+
+      // Query status while paused
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'quanto tempo falta no timer?',
+      );
+      msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.content, contains('pausado'));
+
+      // Resume via natural chat command
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'retomar o timer',
+      );
+      expect(timerService.state.status, LoriTimerStatus.running);
+      msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.content, contains('Timer retomado'));
+
+      // End/finish via natural chat command
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'encerrar o timer',
+      );
+      expect(timerService.state.status, LoriTimerStatus.idle);
+      expect(launcher.dismissTimerCalls, 0);
+
+      // When no Lori timer is active, "finalizar cronômetro" falls back to Android Clock
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'finalizar cronômetro',
+      );
+      expect(launcher.dismissTimerCalls, 1);
     });
   });
 }

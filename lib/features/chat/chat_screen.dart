@@ -14,6 +14,7 @@ import '../../core/theme/app_typography.dart';
 import '../../domain/chat_service.dart';
 import '../../domain/models/catalog_model.dart';
 import '../../domain/models/chat_models.dart';
+import '../../domain/timer_service.dart';
 import '../shared_widgets/chat_widgets.dart';
 import '../shared_widgets/lori_scaffold.dart';
 import '../shared_widgets/shared_components.dart';
@@ -72,10 +73,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   List<ChatMessageRecord> _messages = const [];
   ChatStatus _chatStatus = ChatStatus.idle;
   bool _hasModelInstalled = false;
+  LoriTimerStatus _lastTimerStatus = LoriTimerStatus.idle;
+  late final LoriTimerService _timerService;
 
   @override
   void initState() {
     super.initState();
+    _timerService = ref.read(loriTimerServiceProvider);
+    _timerService.addListener(_onTimerChanged);
     if (widget.initialPreviewMessages != null) {
       _messages = widget.initialPreviewMessages!;
       _hasModelInstalled = true;
@@ -83,6 +88,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _messages = const [];
       _initConversationFromDb();
     }
+  }
+
+  void _onTimerChanged() {
+    if (!mounted) return;
+    final status = _timerService.state.status;
+    if (status == LoriTimerStatus.finished &&
+        _lastTimerStatus != LoriTimerStatus.finished) {
+      SystemSound.play(SystemSoundType.alert);
+      HapticFeedback.heavyImpact();
+    }
+    _lastTimerStatus = status;
   }
 
   Future<void> _initConversationFromDb() async {
@@ -137,6 +153,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
+    _timerService.removeListener(_onTimerChanged);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -490,6 +507,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           // 2. Discrete banner if no GGUF model is downloaded yet
           if (!_hasModelInstalled) _buildNoModelBanner(),
 
+          // 2b. Live controllable timer banner when a Lori timer is active/paused/finished
+          _buildActiveTimerBanner(),
+
           // 3. Message list
           Expanded(
             child: _messages.isEmpty
@@ -665,6 +685,97 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildActiveTimerBanner() {
+    final timerService = ref.watch(loriTimerServiceProvider);
+    return ListenableBuilder(
+      listenable: timerService,
+      builder: (context, _) {
+        final state = timerService.state;
+        if (state.status == LoriTimerStatus.idle) {
+          return const SizedBox.shrink();
+        }
+
+        final isFinished = state.status == LoriTimerStatus.finished;
+        final isPaused = state.status == LoriTimerStatus.paused;
+        final statusLabel = isFinished
+            ? 'Tempo esgotado!'
+            : (isPaused ? 'Pausado' : 'Em andamento');
+        final accentColor =
+            isFinished ? LoriTokens.warning : LoriTokens.accent;
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: LoriTokens.surface.withValues(alpha: 0.94),
+            border: Border(
+              bottom: BorderSide(
+                color: accentColor.withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.timer_outlined,
+                color: accentColor,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isFinished
+                          ? state.label
+                          : '${state.formattedRemaining} • $statusLabel',
+                      style: LoriTypography.tileLabel.copyWith(
+                        color: LoriTokens.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (isFinished)
+                      Text(
+                        statusLabel,
+                        style: LoriTypography.messageTime.copyWith(
+                          color: LoriTokens.warning,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (!isFinished) ...[
+                TextButton(
+                  onPressed: () {
+                    if (isPaused) {
+                      timerService.resume();
+                    } else {
+                      timerService.pause();
+                    }
+                  },
+                  child: Text(isPaused ? 'Retomar' : 'Pausar'),
+                ),
+                TextButton(
+                  onPressed: timerService.cancel,
+                  child: Text(
+                    'Encerrar',
+                    style: TextStyle(color: LoriTokens.danger),
+                  ),
+                ),
+              ] else
+                TextButton(
+                  onPressed: timerService.acknowledgeFinished,
+                  child: const Text('Dispensar'),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 

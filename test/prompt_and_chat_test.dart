@@ -11,6 +11,7 @@ import 'package:lori/domain/models/chat_models.dart';
 import 'package:lori/domain/models/task_event_models.dart';
 import 'package:lori/domain/persona/persona_provider.dart';
 import 'package:lori/domain/prompt_builder.dart';
+import 'package:lori/domain/timer_service.dart';
 import 'package:lori/engine/fake_engine.dart';
 
 class _NoOpIntentLauncher implements SystemIntentLauncher {
@@ -289,9 +290,46 @@ void main() {
       replyNext = '<tool>{"name":"dismiss_timer","args":{}}</tool>';
       await chatService.sendMessage(
         conversationId: conv.id,
-        text: 'Encerre a contagem regressiva agora',
+        text: 'Pode parar aquilo que está marcando o tempo agora?',
       );
       expect(launcher.dismissTimerCalls, 1);
+
+      // Also verify pause_timer, resume_timer and dismiss_timer on an active LoriTimerService
+      final timerService = LoriTimerService();
+      addTearDown(timerService.dispose);
+      timerService.start(const Duration(minutes: 3));
+
+      final timerChatService = ChatService(
+        db: db,
+        engine: engine,
+        actionRouter: ActionRouter(
+          timeParser: const PtBrTimeParser(),
+          intentLauncher: launcher,
+          dataStore: db,
+          timerService: timerService,
+        ),
+      );
+
+      replyNext = '<tool>{"name":"pause_timer","args":{}}</tool>';
+      await timerChatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Segura isso um instante',
+      );
+      expect(timerService.state.status, LoriTimerStatus.paused);
+
+      replyNext = '<tool>{"name":"resume_timer","args":{}}</tool>';
+      await timerChatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Pode seguir daí',
+      );
+      expect(timerService.state.status, LoriTimerStatus.running);
+
+      replyNext = '<tool>{"name":"dismiss_timer","args":{}}</tool>';
+      await timerChatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Chega, pode desligar aquilo',
+      );
+      expect(timerService.state.status, LoriTimerStatus.idle);
     });
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import '../core/clock/app_clock.dart';
 import '../domain/models/task_event_models.dart';
+import '../domain/timer_service.dart';
 import 'pending_action.dart';
 import 'pt_br_time_parser.dart';
 import 'tools/lori_tools.dart';
@@ -13,6 +14,7 @@ class ActionRouter {
   final PtBrTimeParser timeParser;
   final SystemIntentLauncher intentLauncher;
   final ToolDataStore dataStore;
+  final LoriTimerService? timerService;
   final CalculatorTool calculator;
   final AppClock clock;
 
@@ -20,6 +22,7 @@ class ActionRouter {
     required this.timeParser,
     required this.intentLauncher,
     required this.dataStore,
+    this.timerService,
     this.calculator = const CalculatorTool(),
     this.clock = const AppClock(),
   });
@@ -122,6 +125,28 @@ class ActionRouter {
           );
         }
       }
+    }
+
+    if (pending.tool == 'timer_control') {
+      if (normalized == 'pausar timer') {
+        return _handlePauseTimer();
+      }
+      if (normalized == 'retomar timer') {
+        return _handleResumeTimer();
+      }
+      if (normalized == 'encerrar timer' || normalized == 'cancelar timer') {
+        return _handleCancelTimer();
+      }
+      if (normalized == 'abrir timers') {
+        final opened = await intentLauncher.showTimers();
+        return ActionRouteResult(
+          handled: true,
+          responseText: opened
+              ? 'Abri a lista de timers do Relógio.'
+              : 'Não encontrei um app de Relógio compatível neste aparelho.',
+        );
+      }
+      return ActionRouteResult.unhandled;
     }
 
     if (pending.tool == 'open_clock') {
@@ -298,17 +323,40 @@ class ActionRouter {
       }
     }
 
-    // 2. Dismiss/cancel alarm & timer rules MUST run before creation rules.
-    final hasDismissVerb = RegExp(
-      r'\b(desativar|desative|desativa|desligar|desligue|desliga|cancelar|cancele|cancela|apagar|apague|apaga|remover|remova|excluir|exclua|parar|pare|silenciar|silencie|dispensar|dispense|tirar|tire)\b|\bpara\s+(?:o|os|esse|este|meu)\s+(?:alarme|alarmes|despertador|timer|timers|cron[ôo]metro|cron[ôo]metros)\b',
+    // 2. Timer control & dismissal rules MUST run before creation rules.
+    final hasTimerKeyword = RegExp(
+      r'\b(timer|timers|cronômetro|cronometro|cronômetros|cronometros|contagem)\b',
     ).hasMatch(lower);
 
-    if (hasDismissVerb &&
-        RegExp(
-          r'\b(timer|timers|cronômetro|cronometro|cronômetros|cronometros|contagem)\b',
-        ).hasMatch(lower)) {
-      final outcome = await intentLauncher.dismissTimer();
-      return _buildDismissTimerResult(outcome);
+    if (hasTimerKeyword) {
+      final hasPauseVerb = RegExp(
+        r'\b(pausar|pause|pausa|congelar|congele|segurar|segure|dar\s+uma\s+pausa|colocar\s+em\s+pausa)\b',
+      ).hasMatch(lower);
+      if (hasPauseVerb) {
+        return _handlePauseTimer();
+      }
+
+      final hasResumeVerb = RegExp(
+        r'\b(retomar|retome|retoma|continuar|continue|continua|despausar|despause|voltar)\b',
+      ).hasMatch(lower);
+      if (hasResumeVerb) {
+        return _handleResumeTimer();
+      }
+
+      final isStatusQuery = RegExp(
+        r'(quanto\s+tempo\s+falta|quanto\s+falta|status\s+do\s+timer|como\s+est[áa]\s+o\s+timer|tempo\s+restante)',
+      ).hasMatch(lower);
+      if (isStatusQuery) {
+        return _handleTimerStatus();
+      }
+    }
+
+    final hasDismissVerb = RegExp(
+      r'\b(desativar|desative|desativa|desligar|desligue|desliga|cancelar|cancele|cancela|apagar|apague|apaga|remover|remova|excluir|exclua|parar|pare|silenciar|silencie|dispensar|dispense|tirar|tire|encerrar|encerre|encerra|finalizar|finalize|finaliza|terminar|termine|termina|interromper|interrompa|fechar|feche|zerar|zere|resetar|resete)\b|\bpara\s+(?:o|os|esse|este|meu)\s+(?:alarme|alarmes|despertador|timer|timers|cron[ôo]metro|cron[ôo]metros)\b',
+    ).hasMatch(lower);
+
+    if (hasDismissVerb && hasTimerKeyword) {
+      return _handleCancelTimer();
     }
 
     if (hasDismissVerb &&
@@ -350,19 +398,13 @@ class ActionRouter {
     }
 
     // 3. Timer creation rules ("timer de 10 minutos", "cronômetro de 5 min")
-    if (RegExp(r'\b(timer|cronômetro|cronometro|contagem)\b').hasMatch(lower)) {
+    if (hasTimerKeyword) {
       final duration = timeParser.parseDuration(text);
       if (duration != null && duration.inSeconds > 0) {
-        await intentLauncher.setTimer(
-          seconds: duration.inSeconds,
-          label: 'Lori Timer',
-          skipUi: true,
-        );
-        final formatted = _formatDurationPt(duration);
-        return ActionRouteResult(
-          handled: true,
-          responseText: 'Pronto! Iniciei um timer de $formatted.',
-        );
+        final useAndroidClock =
+            RegExp(r'\b(rel[óo]gio(?:\s+do\s+android)?|sistema)\b')
+                .hasMatch(lower);
+        return _handleStartTimer(duration, useAndroidClock: useAndroidClock);
       }
     }
 
@@ -480,12 +522,16 @@ class ActionRouter {
         case 'set_timer':
           final seconds = (args['seconds'] as num?)?.toInt();
           if (seconds == null || seconds <= 0) return ActionRouteResult.unhandled;
-          await intentLauncher.setTimer(seconds: seconds, skipUi: true);
-          return ActionRouteResult(
-            handled: true,
-            responseText:
-                'Pronto! Iniciei um timer de ${_formatDurationPt(Duration(seconds: seconds))}.',
+          return await _handleStartTimer(
+            Duration(seconds: seconds),
+            useAndroidClock: false,
           );
+        case 'pause_timer':
+          return await _handlePauseTimer();
+        case 'resume_timer':
+          return _handleResumeTimer();
+        case 'timer_status':
+          return _handleTimerStatus();
         case 'dismiss_alarm':
           final all = args['all'] as bool? ?? false;
           final hour = (args['hour'] as num?)?.toInt();
@@ -504,8 +550,7 @@ class ActionRouter {
             all: all,
           );
         case 'dismiss_timer':
-          final outcome = await intentLauncher.dismissTimer();
-          return _buildDismissTimerResult(outcome);
+          return await _handleCancelTimer();
         case 'add_task':
           final title = (args['title'] as String?)?.trim();
           if (title == null || title.isEmpty) return ActionRouteResult.unhandled;
@@ -856,6 +901,189 @@ class ActionRouter {
         '${event.startsAt.hour.toString().padLeft(2, '0')}:${event.startsAt.minute.toString().padLeft(2, '0')}';
     return 'Compromisso **${event.title}** agendado para **$dateStr às $hhmm**.\n'
         'Você pode vê-lo em **Agenda e Alarmes → Seus Compromissos**.';
+  }
+
+  Future<ActionRouteResult> _handleStartTimer(
+    Duration duration, {
+    required bool useAndroidClock,
+  }) async {
+    final formatted = _formatDurationPt(duration);
+    if (!useAndroidClock && timerService != null) {
+      timerService!.start(duration, label: 'Lori Timer');
+      return ActionRouteResult(
+        handled: true,
+        responseText: 'Pronto! Iniciei um timer de $formatted.',
+        quickReplies: const ['Pausar timer', 'Encerrar timer'],
+        pendingAction: const PendingAction(
+          tool: 'timer_control',
+          step: 'active_actions',
+          args: {},
+        ),
+      );
+    }
+
+    await intentLauncher.setTimer(
+      seconds: duration.inSeconds,
+      label: 'Lori Timer',
+      skipUi: true,
+    );
+    return ActionRouteResult(
+      handled: true,
+      responseText: 'Pronto! Iniciei um timer de $formatted no Relógio.',
+    );
+  }
+
+  Future<ActionRouteResult> _handlePauseTimer() async {
+    final service = timerService;
+    if (service != null) {
+      service.sync();
+      final current = service.state;
+      if (current.status == LoriTimerStatus.running) {
+        final paused = service.pause();
+        if (paused != null) {
+          return ActionRouteResult(
+            handled: true,
+            responseText:
+                'Timer pausado com **${paused.formattedRemaining}** restantes.',
+            quickReplies: const ['Retomar timer', 'Encerrar timer'],
+            pendingAction: const PendingAction(
+              tool: 'timer_control',
+              step: 'paused_actions',
+              args: {},
+            ),
+          );
+        }
+      }
+      if (current.status == LoriTimerStatus.paused) {
+        return ActionRouteResult(
+          handled: true,
+          responseText:
+              'O timer já está pausado com **${current.formattedRemaining}** restantes.',
+          quickReplies: const ['Retomar timer', 'Encerrar timer'],
+          pendingAction: const PendingAction(
+            tool: 'timer_control',
+            step: 'paused_actions',
+            args: {},
+          ),
+        );
+      }
+    }
+
+    final opened = await intentLauncher.showTimers();
+    return ActionRouteResult(
+      handled: true,
+      responseText: opened
+          ? 'Não há nenhum timer da Lori ativo no momento. Abri os timers do Relógio caso você queira pausar um por lá.'
+          : 'Não há nenhum timer ativo ou pausado no momento.',
+    );
+  }
+
+  ActionRouteResult _handleResumeTimer() {
+    final service = timerService;
+    if (service != null) {
+      final current = service.state;
+      if (current.status == LoriTimerStatus.paused) {
+        final resumed = service.resume();
+        if (resumed != null) {
+          return ActionRouteResult(
+            handled: true,
+            responseText:
+                'Timer retomado! Faltam **${resumed.formattedRemaining}**.',
+            quickReplies: const ['Pausar timer', 'Encerrar timer'],
+            pendingAction: const PendingAction(
+              tool: 'timer_control',
+              step: 'active_actions',
+              args: {},
+            ),
+          );
+        }
+      }
+      if (current.status == LoriTimerStatus.running) {
+        service.sync();
+        return ActionRouteResult(
+          handled: true,
+          responseText:
+              'O timer já está em andamento, com **${service.state.formattedRemaining}** restantes.',
+          quickReplies: const ['Pausar timer', 'Encerrar timer'],
+          pendingAction: const PendingAction(
+            tool: 'timer_control',
+            step: 'active_actions',
+            args: {},
+          ),
+        );
+      }
+    }
+
+    return const ActionRouteResult(
+      handled: true,
+      responseText: 'Não há nenhum timer pausado para retomar no momento.',
+    );
+  }
+
+  ActionRouteResult _handleTimerStatus() {
+    final service = timerService;
+    if (service != null) {
+      service.sync();
+      final current = service.state;
+      switch (current.status) {
+        case LoriTimerStatus.running:
+          return ActionRouteResult(
+            handled: true,
+            responseText:
+                'Seu timer está **em andamento**, faltam **${current.formattedRemaining}**.',
+            quickReplies: const ['Pausar timer', 'Encerrar timer'],
+            pendingAction: const PendingAction(
+              tool: 'timer_control',
+              step: 'active_actions',
+              args: {},
+            ),
+          );
+        case LoriTimerStatus.paused:
+          return ActionRouteResult(
+            handled: true,
+            responseText:
+                'Seu timer está **pausado** com **${current.formattedRemaining}** restantes.',
+            quickReplies: const ['Retomar timer', 'Encerrar timer'],
+            pendingAction: const PendingAction(
+              tool: 'timer_control',
+              step: 'paused_actions',
+              args: {},
+            ),
+          );
+        case LoriTimerStatus.finished:
+          return const ActionRouteResult(
+            handled: true,
+            responseText: 'O seu timer acabou de terminar!',
+            quickReplies: ['Encerrar timer'],
+            pendingAction: PendingAction(
+              tool: 'timer_control',
+              step: 'finished_actions',
+              args: {},
+            ),
+          );
+        case LoriTimerStatus.idle:
+          break;
+      }
+    }
+
+    return const ActionRouteResult(
+      handled: true,
+      responseText: 'Não há nenhum timer ativo no momento.',
+    );
+  }
+
+  Future<ActionRouteResult> _handleCancelTimer() async {
+    final service = timerService;
+    if (service != null && service.state.status != LoriTimerStatus.idle) {
+      service.cancel();
+      return const ActionRouteResult(
+        handled: true,
+        responseText: 'Pronto! O timer foi encerrado.',
+      );
+    }
+
+    final outcome = await intentLauncher.dismissTimer();
+    return _buildDismissTimerResult(outcome);
   }
 
   ActionRouteResult _buildDismissAlarmResult(

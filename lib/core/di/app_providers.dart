@@ -11,6 +11,7 @@ import '../../data/prefs/token_store.dart';
 import '../../domain/chat_service.dart';
 import '../../domain/model_manager.dart';
 import '../../domain/models/catalog_model.dart';
+import '../../domain/timer_service.dart';
 import '../../engine/llama_engine.dart';
 import '../../engine/llm_engine.dart';
 import '../clock/app_clock.dart';
@@ -60,12 +61,19 @@ final systemIntentLauncherProvider = Provider<SystemIntentLauncher>((ref) {
   return const AndroidSystemIntentLauncher();
 });
 
+final loriTimerServiceProvider = Provider<LoriTimerService>((ref) {
+  final service = LoriTimerService(clock: ref.watch(appClockProvider));
+  ref.onDispose(service.dispose);
+  return service;
+});
+
 final actionRouterProvider = Provider<ActionRouter>((ref) {
   final clock = ref.watch(appClockProvider);
   return ActionRouter(
     timeParser: PtBrTimeParser(clock: clock),
     intentLauncher: ref.watch(systemIntentLauncherProvider),
     dataStore: ref.watch(appDatabaseProvider),
+    timerService: ref.watch(loriTimerServiceProvider),
     clock: clock,
   );
 });
