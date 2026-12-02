@@ -149,20 +149,26 @@ void main() {
       expect(pending.first.completedAt, isNull);
 
       // Full update clearing optional fields
-      await db.updateTask(
+      final updatedOk = await db.updateTask(
         task1.id,
         title: 'Relatório final',
         description: '',
         dueAt: null,
         status: TaskStatus.inProgress,
       );
-      final all = await db.listTasks();
-      final edited = all.firstWhere((t) => t.id == task1.id);
-      expect(edited.title, 'Relatório final');
-      expect(edited.description, isNull);
-      expect(edited.dueAt, isNull);
-      expect(edited.status, TaskStatus.inProgress);
-      expect(edited.completedAt, isNull);
+      expect(updatedOk, isTrue);
+      final fetched = await db.getTaskById(task1.id);
+      expect(fetched, isNotNull);
+      expect(fetched!.title, 'Relatório final');
+      expect(fetched.description, isNull);
+      expect(fetched.dueAt, isNull);
+      expect(fetched.status, TaskStatus.inProgress);
+      expect(fetched.completedAt, isNull);
+
+      final deletedOk = await db.deleteTask(task1.id);
+      expect(deletedOk, isTrue);
+      expect(await db.getTaskById(task1.id), isNull);
+      expect(await db.deleteTask(99999), isFalse);
     });
   });
 }

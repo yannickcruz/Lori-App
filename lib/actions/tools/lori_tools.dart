@@ -255,6 +255,21 @@ abstract class ToolDataStore {
   /// Updates the lifecycle status of a task.
   Future<bool> updateTaskStatus(int id, TaskStatus status);
 
+  /// Updates editable fields of an existing task. Returns `true` if a row was updated.
+  Future<bool> updateTask(
+    int id, {
+    required String title,
+    String? description,
+    DateTime? dueAt,
+    TaskStatus? status,
+  });
+
+  /// Permanently deletes a task by [id]. Returns `true` if a row was deleted.
+  Future<bool> deleteTask(int id);
+
+  /// Returns a single task by [id], or `null` if not found.
+  Future<TaskItem?> getTaskById(int id);
+
   /// Adds a scheduled appointment in "Agenda e Alarmes".
   Future<AgendaEvent> addEvent(
     String title,

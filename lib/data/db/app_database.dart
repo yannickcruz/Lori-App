@@ -463,8 +463,19 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
     );
   }
 
+  @override
+  Future<TaskItem?> getTaskById(int id) async {
+    final rows = await customSelect(
+      'SELECT * FROM tasks WHERE id = ?',
+      variables: [Variable.withInt(id)],
+    ).get();
+    if (rows.isEmpty) return null;
+    return _mapTask(rows.first);
+  }
+
   /// Updates all editable fields of an existing task.
-  Future<void> updateTask(
+  @override
+  Future<bool> updateTask(
     int id, {
     required String title,
     String? description,
@@ -479,7 +490,7 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
       final doneFlag = status == TaskStatus.done ? 1 : 0;
       final completedAtMs =
           status.isArchived ? DateTime.now().millisecondsSinceEpoch : null;
-      await customUpdate(
+      final updated = await customUpdate(
         '''
         UPDATE tasks
         SET title = ?, description = ?, due_at = ?, status = ?, done = ?, completed_at = ?
@@ -495,8 +506,9 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
           Variable.withInt(id),
         ],
       );
+      return updated > 0;
     } else {
-      await customUpdate(
+      final updated = await customUpdate(
         'UPDATE tasks SET title = ?, description = ?, due_at = ? WHERE id = ?',
         variables: [
           Variable.withString(title),
@@ -505,14 +517,17 @@ class AppDatabase extends EmptyDatabase implements ToolDataStore {
           Variable.withInt(id),
         ],
       );
+      return updated > 0;
     }
   }
 
-  Future<void> deleteTask(int id) async {
-    await customUpdate(
+  @override
+  Future<bool> deleteTask(int id) async {
+    final deleted = await customUpdate(
       'DELETE FROM tasks WHERE id = ?',
       variables: [Variable.withInt(id)],
     );
+    return deleted > 0;
   }
 
   @override
