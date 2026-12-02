@@ -24,3 +24,11 @@ Checklist de acompanhamento das fases do `AGENT_GUIDE.md`.
 - [x] **Etapa 5 — Tarefas e compromissos pelo chat**: `PtBrTimeParser` com datas numéricas/extenso, regras naturais no `ActionRouter`, `<tool>` fallback (`add_event` e `add_task`) e regra anti-alucinação no `PersonaProvider`
 - [x] **Etapa 6 — Desativar alarmes e timers**: Estratégia em 3 camadas com `DISMISS_ALARM` / `DISMISS_TIMER`, fallback para `SHOW_ALARMS` / `SHOW_TIMERS`, rastreamento do último alarme e precedência no `ActionRouter`
 - [x] **Etapa 7 — Documentação e validação final**: Atualização de `DECISIONS.md` e `PROGRESS.md`, `dart analyze`, `flutter test`, catálogo e build do APK debug
+
+## Pós-APK v1.2 — Responsividade, Timer Controlável e CRUD Semântico de Tarefas
+
+- [x] **Etapa 1 — Hero banner responsivo**: `_LoriHeroBanner` refatorado com `LayoutBuilder` + `Row` proporcional e testes geométricos em `320×640`, `360×640`, `412×915` e `800×1280`
+- [x] **Etapa 2 — Timer controlável via chat**: `LoriTimerService` (iniciar, pausar, retomar, consultar status e encerrar) + banner ao vivo na `ChatScreen` + fallback para o Relógio Android
+- [x] **Etapa 3 — Semântica PT-BR e `ToolDataStore` completo**: `TaskStatusResolver`, `TaskMatcher` e `updateTask`/`deleteTask`/`getTaskById` no `AppDatabase`
+- [x] **Etapa 4 — CRUD completo de tarefas no chat**: Regras determinísticas, `<tool>` fallbacks, desambiguação por Quick Replies, mapeamento semântico em `PersonaProvider` e injeção compacta de tarefas no `ChatService`
+- [x] **Etapa 5 — Documentação e validação final**: Atualização de `DECISIONS.md` e `PROGRESS.md`, `dart analyze` e `flutter test` 100% verdes (sem build de APK)
