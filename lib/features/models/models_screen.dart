@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/di/app_providers.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../data/catalog/device_capability_service.dart';
+import '../../data/storage/model_storage_service.dart';
 import '../../domain/models/catalog_model.dart';
 import '../shared_widgets/lori_card.dart';
 import '../shared_widgets/lori_scaffold.dart';
@@ -38,6 +40,15 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     final catalog = await ref.read(catalogRepositoryProvider).loadCatalog();
     final specs =
         await ref.read(deviceCapabilityServiceProvider).getDeviceSpecs();
+    final storageService = ref.read(modelStorageServiceProvider);
+    final modelManager = ref.read(modelManagerProvider);
+    try {
+      if (await storageService.hasStoragePermission()) {
+        await modelManager.migrateLegacyModelsIfNeeded();
+        await modelManager.syncExistingModelsFromDisk(catalog);
+      }
+    } catch (_) {}
+
     final db = ref.read(appDatabaseProvider);
     final installedList = await db.listInstalledModels();
     final activeId =
@@ -60,7 +71,101 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     });
   }
 
+  Future<bool> _ensureStoragePermissionWithDialog() async {
+    final storageService = ref.read(modelStorageServiceProvider);
+    if (await storageService.hasStoragePermission()) {
+      return true;
+    }
+    if (!mounted) return false;
+
+    final shouldRequest = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: LoriTokens.surfaceElevated,
+        title: const SectionTitle('ACESSO À PASTA LORI/MODELS'),
+        content: const Text(
+          'Para salvar os modelos em uma pasta visível no Gerenciador de Arquivos '
+          '(${ModelStorageService.displayPathPt}), a Lori precisa da permissão de '
+          'acesso aos arquivos do aparelho.',
+          style: LoriTypography.messageBody,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          NeonOutlinedButton(
+            label: 'Permitir',
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldRequest != true) return false;
+
+    final result = await storageService.requestStoragePermission();
+    if (result == StoragePermissionResult.granted) {
+      return true;
+    }
+
+    if (!mounted) return false;
+    if (result == StoragePermissionResult.permanentlyDenied) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Permissão de arquivos negada. Ative o acesso nas configurações do app.',
+            ),
+            action: SnackBarAction(
+              label: 'Configurações',
+              onPressed: openAppSettings,
+            ),
+          ),
+        );
+    } else {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Permissão necessária para salvar e ler modelos em ${ModelStorageService.displayPathPt}.',
+            ),
+          ),
+        );
+    }
+    return false;
+  }
+
+  Future<void> _rescanModelsFolder() async {
+    if (!await _ensureStoragePermissionWithDialog()) return;
+
+    final catalog =
+        _catalog ?? await ref.read(catalogRepositoryProvider).loadCatalog();
+    final modelManager = ref.read(modelManagerProvider);
+    final migrated = await modelManager.migrateLegacyModelsIfNeeded();
+    final discovered = await modelManager.syncExistingModelsFromDisk(catalog);
+    await _loadData();
+    if (!mounted) return;
+
+    final totalFound = migrated + discovered;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            totalFound > 0
+                ? '$totalFound modelo(s) encontrado(s) em Lori/models.'
+                : 'Nenhum novo modelo encontrado em Lori/models.',
+          ),
+        ),
+      );
+  }
+
   Future<void> _downloadModel(CatalogModel model) async {
+    if (!await _ensureStoragePermissionWithDialog()) return;
+
     setState(() => _downloadProgress[model.id] = 0.01);
     DateTime lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
     double lastPct = 0.0;
@@ -140,6 +245,8 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
           : ListView(
               padding: const EdgeInsets.all(LoriTokens.screenPaddingH),
               children: [
+                _buildStorageFolderCard(),
+                const SizedBox(height: 12),
                 if (_specs != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 14),
@@ -162,6 +269,53 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                 ],
               ],
             ),
+    );
+  }
+
+  Widget _buildStorageFolderCard() {
+    return LoriCard(
+      borderColor: LoriTokens.borderSubtle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.folder_open_rounded,
+                color: LoriTokens.accent,
+                size: 20,
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: SectionTitle('PASTA DOS MODELOS'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            ModelStorageService.displayPathPt,
+            style: LoriTypography.tileLabel.copyWith(
+              color: LoriTokens.accentSoft,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Os arquivos .gguf ficam acessíveis pelo Gerenciador de Arquivos (fora da pasta Downloads) e podem ser copiados manualmente para lá.',
+            style: LoriTypography.messageTime,
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: NeonOutlinedButton(
+              label: 'Verificar pasta',
+              icon: Icons.refresh_rounded,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              onPressed: _rescanModelsFolder,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

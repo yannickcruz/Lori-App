@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,10 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lori/core/di/app_providers.dart';
 import 'package:lori/core/theme/app_theme.dart';
 import 'package:lori/data/db/app_database.dart';
+import 'package:lori/data/storage/model_storage_service.dart';
 import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
+import 'package:lori/features/models/models_screen.dart';
 import 'package:lori/features/shared_widgets/chat_widgets.dart';
 
 void main() {
@@ -276,6 +279,64 @@ void main() {
         expect(mascotRect.right, lessThanOrEqualTo(wordmarkRect.left));
         expect(mascotRect.right, lessThanOrEqualTo(sloganRect.left));
       }
+    });
+
+    testWidgets('ModelsScreen displays public Lori/models path and Verificar pasta action', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      late Directory tempDir;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('lori_models_ui_');
+      });
+      addTearDown(() async {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.runAsync(() => Future<void>.value());
+      rootBundle.evict('assets/catalog.json');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            llmEngineProvider.overrideWithValue(FakeEngine()),
+            modelStorageServiceProvider.overrideWithValue(
+              ModelStorageService(
+                publicDirResolver: () async => tempDir,
+                legacyDirResolver: () async => tempDir,
+                hasPermissionOverride: () async => true,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: const ModelsScreen(),
+          ),
+        ),
+      );
+      for (int i = 0;
+          i < 40 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+          i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('PASTA DOS MODELOS'), findsOneWidget);
+      expect(find.text(ModelStorageService.displayPathPt), findsOneWidget);
+      expect(find.text('Verificar pasta'), findsOneWidget);
     });
   });
 }

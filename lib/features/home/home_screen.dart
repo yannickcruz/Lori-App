@@ -54,6 +54,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _refreshActiveModelInfo() async {
     try {
       final catalog = await ref.read(catalogRepositoryProvider).loadCatalog();
+      try {
+        final storageService = ref.read(modelStorageServiceProvider);
+        if (await storageService.hasStoragePermission()) {
+          final manager = ref.read(modelManagerProvider);
+          await manager.migrateLegacyModelsIfNeeded();
+          await manager.syncExistingModelsFromDisk(catalog);
+        }
+      } catch (_) {}
+
       final db = ref.read(appDatabaseProvider);
       final activeId =
           await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
