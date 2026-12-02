@@ -8,6 +8,7 @@ import '../../data/catalog/device_capability_service.dart';
 import '../../data/db/app_database.dart';
 import '../../data/hf/hf_client.dart';
 import '../../data/prefs/token_store.dart';
+import '../../data/storage/model_storage_service.dart';
 import '../../domain/chat_service.dart';
 import '../../domain/model_manager.dart';
 import '../../domain/models/catalog_model.dart';
@@ -40,6 +41,10 @@ final deviceCapabilityServiceProvider = Provider<DeviceCapabilityService>((ref) 
 
 final hfClientProvider = Provider<HfClient>((ref) {
   return HfClient();
+});
+
+final modelStorageServiceProvider = Provider<ModelStorageService>((ref) {
+  return const ModelStorageService();
 });
 
 final modelManagerProvider = Provider<ModelManager>((ref) {
