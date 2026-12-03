@@ -11,9 +11,21 @@ void main() {
       final catalog = CatalogRepository.parseAndValidateCatalog(raw);
 
       expect(catalog.schemaVersion, 1);
-      expect(catalog.models.length, greaterThanOrEqualTo(3));
+      expect(catalog.models.length, greaterThanOrEqualTo(5));
       expect(catalog.models.first.id, 'qwen3-1.7b-q4km');
       expect(catalog.models.first.displayName, 'Qwen3 1.7B Q4_K_M');
+      expect(
+        catalog.models.any((m) => m.id == 'qwen3.5-0.8b-q4km'),
+        isTrue,
+      );
+      expect(
+        catalog.models.any((m) => m.id == 'qwen3.5-2b-q4km'),
+        isTrue,
+      );
+      expect(
+        catalog.models.any((m) => m.id.contains('4b')),
+        isFalse,
+      );
 
       final ids = catalog.models.map((m) => m.id).toSet();
       expect(ids.length, catalog.models.length);
