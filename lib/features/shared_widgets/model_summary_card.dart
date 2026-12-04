@@ -8,6 +8,8 @@ enum ModelSummaryState {
   installed,
   noneInstalled,
   downloading,
+  paused,
+  interrupted,
   loading,
 }
 
@@ -15,6 +17,8 @@ class ModelSummaryCard extends StatefulWidget {
   final String modelName;
   final ModelSummaryState state;
   final double downloadProgress;
+  final String? statusSubtitleOverride;
+  final String? actionLabelOverride;
   final String sizeLabel;
   final int minRamMb;
   final int contextLength;
@@ -27,6 +31,8 @@ class ModelSummaryCard extends StatefulWidget {
     required this.modelName,
     this.state = ModelSummaryState.installed,
     this.downloadProgress = 0.0,
+    this.statusSubtitleOverride,
+    this.actionLabelOverride,
     this.sizeLabel = '1,05 GB',
     this.minRamMb = 3000,
     this.contextLength = 4096,
@@ -44,9 +50,16 @@ class _ModelSummaryCardState extends State<ModelSummaryCard> {
 
   @override
   Widget build(BuildContext context) {
-    final actionLabel = widget.state == ModelSummaryState.noneInstalled
-        ? 'Baixar'
-        : 'Trocar';
+    final actionLabel = widget.actionLabelOverride ??
+        switch (widget.state) {
+          ModelSummaryState.noneInstalled => 'Baixar',
+          ModelSummaryState.interrupted || ModelSummaryState.paused => 'Retomar',
+          ModelSummaryState.downloading => 'Ver fila',
+          _ => 'Trocar',
+        };
+    final showProgressBar = widget.state == ModelSummaryState.downloading ||
+        widget.state == ModelSummaryState.paused ||
+        widget.state == ModelSummaryState.interrupted;
 
     return LoriCard(
       padding: EdgeInsets.zero,
@@ -91,7 +104,7 @@ class _ModelSummaryCardState extends State<ModelSummaryCard> {
               ],
             ),
           ),
-          if (widget.state == ModelSummaryState.downloading)
+          if (showProgressBar)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
               child: ClipRRect(
@@ -99,8 +112,11 @@ class _ModelSummaryCardState extends State<ModelSummaryCard> {
                 child: LinearProgressIndicator(
                   value: widget.downloadProgress.clamp(0.0, 1.0),
                   backgroundColor: LoriTokens.bgDeep,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    LoriTokens.accent,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    widget.state == ModelSummaryState.interrupted ||
+                            widget.state == ModelSummaryState.paused
+                        ? LoriTokens.warning
+                        : LoriTokens.accent,
                   ),
                   minHeight: 5,
                 ),
@@ -193,8 +209,26 @@ class _ModelSummaryCardState extends State<ModelSummaryCard> {
       case ModelSummaryState.downloading:
         final pct = (widget.downloadProgress * 100).toStringAsFixed(0);
         return Text(
-          'Baixando ($pct%)…',
+          widget.statusSubtitleOverride ?? 'Baixando ($pct%)…',
           style: LoriTypography.ctaSubtitle.copyWith(color: LoriTokens.accent),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      case ModelSummaryState.paused:
+        final pct = (widget.downloadProgress * 100).toStringAsFixed(0);
+        return Text(
+          widget.statusSubtitleOverride ?? 'Pausado em $pct%',
+          style: LoriTypography.ctaSubtitle.copyWith(color: LoriTokens.warning),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      case ModelSummaryState.interrupted:
+        final pct = (widget.downloadProgress * 100).toStringAsFixed(0);
+        return Text(
+          widget.statusSubtitleOverride ?? 'Interrompido em $pct%',
+          style: LoriTypography.ctaSubtitle.copyWith(color: LoriTokens.warning),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         );
       case ModelSummaryState.loading:
         return Text(

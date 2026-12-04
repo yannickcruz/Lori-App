@@ -10,6 +10,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../data/catalog/device_capability_service.dart';
 import '../../data/storage/model_storage_service.dart';
+import '../../domain/model_download_controller.dart';
 import '../../domain/models/catalog_model.dart';
 import '../shared_widgets/lori_card.dart';
 import '../shared_widgets/lori_scaffold.dart';
@@ -28,12 +29,32 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   Map<String, InstalledModelRecord> _installed = {};
   Set<String> _existingModelIds = {};
   String _activeModelId = 'qwen3-1.7b-q4km';
-  final Map<String, double> _downloadProgress = {};
+  int _lastCompletedVersion = 0;
+  bool _askedNotificationThisSession = false;
+  late final ModelDownloadController _downloadController;
 
   @override
   void initState() {
     super.initState();
+    _downloadController = ref.read(modelDownloadControllerProvider);
+    _lastCompletedVersion = _downloadController.state.completedVersion;
+    _downloadController.addListener(_onDownloadStateChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _downloadController.removeListener(_onDownloadStateChanged);
+    super.dispose();
+  }
+
+  void _onDownloadStateChanged() {
+    if (!mounted) return;
+    final completedVer = _downloadController.state.completedVersion;
+    if (completedVer != _lastCompletedVersion) {
+      _lastCompletedVersion = completedVer;
+      _loadData();
+    }
   }
 
   Future<void> _loadData() async {
@@ -138,6 +159,43 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     return false;
   }
 
+  Future<void> _ensureNotificationPermissionBestEffort() async {
+    if (_askedNotificationThisSession) return;
+    _askedNotificationThisSession = true;
+
+    try {
+      final backend = _downloadController.backend;
+      if (await backend.hasNotificationPermission()) return;
+      if (!mounted) return;
+
+      final shouldRequest = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: LoriTokens.surfaceElevated,
+          title: const SectionTitle('NOTIFICAÇÕES DE DOWNLOAD'),
+          content: const Text(
+            'Permitir notificações mantém a barra de progresso visível na barra '
+            'de status enquanto o modelo é baixado em segundo plano.',
+            style: LoriTypography.messageBody,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Agora não'),
+            ),
+            NeonOutlinedButton(
+              label: 'Permitir',
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+          ],
+        ),
+      );
+      if (shouldRequest == true) {
+        await backend.requestNotificationPermission();
+      }
+    } catch (_) {}
+  }
+
   Future<void> _rescanModelsFolder() async {
     if (!await _ensureStoragePermissionWithDialog()) return;
 
@@ -163,45 +221,43 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
       );
   }
 
-  Future<void> _downloadModel(CatalogModel model) async {
+  Future<void> _enqueueModelDownload(CatalogModel model) async {
     if (!await _ensureStoragePermissionWithDialog()) return;
+    await _ensureNotificationPermissionBestEffort();
 
-    setState(() => _downloadProgress[model.id] = 0.01);
-    DateTime lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
-    double lastPct = 0.0;
     try {
-      await ref.read(modelManagerProvider).downloadModel(
-        model,
-        onProgress: (downloaded, total) {
-          if (!mounted) return;
-          final pct = total > 0 ? (downloaded / total).clamp(0.0, 1.0) : 0.5;
-          final now = DateTime.now();
-          if ((pct - lastPct).abs() >= 0.01 ||
-              now.difference(lastUiUpdate).inMilliseconds >= 250 ||
-              pct >= 1.0) {
-            lastPct = pct;
-            lastUiUpdate = now;
-            setState(() {
-              _downloadProgress[model.id] = pct;
-            });
-          }
-        },
-      );
-      await _loadData();
+      final outcome = await _downloadController.enqueueModel(model);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Modelo ${model.displayName} pronto para uso!')),
-      );
-    } on LoriException catch (e) {
-      await _loadData();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.messagePt)),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _downloadProgress.remove(model.id));
+      if (outcome == EnqueueOutcome.queued) {
+        final pos = _downloadController.state.queuePositionFor(model.id) ?? 1;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                '${model.displayName} adicionado à fila de downloads (#$pos).',
+              ),
+            ),
+          );
       }
+    } on LoriException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.messagePt)));
+    }
+  }
+
+  Future<void> _resumeSingleModel(CatalogModel model) async {
+    if (!await _ensureStoragePermissionWithDialog()) return;
+    await _ensureNotificationPermissionBestEffort();
+    try {
+      await _downloadController.resumeModel(model);
+    } on LoriException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.messagePt)));
     }
   }
 
@@ -219,9 +275,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     if (model.id == _activeModelId) {
       await ref.read(llmEngineProvider).unload();
     }
-    await ref
-        .read(modelManagerProvider)
-        .cancelAndDeleteModel(model.id, model.file);
+    await _downloadController.cancelDownload(model);
     await _loadData();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -242,33 +296,173 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: LoriTokens.accent),
             )
-          : ListView(
-              padding: const EdgeInsets.all(LoriTokens.screenPaddingH),
-              children: [
-                _buildStorageFolderCard(),
-                const SizedBox(height: 12),
-                if (_specs != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
+          : ListenableBuilder(
+              listenable: _downloadController,
+              builder: (context, _) {
+                final dlState = _downloadController.state;
+                return ListView(
+                  padding: const EdgeInsets.all(LoriTokens.screenPaddingH),
+                  children: [
+                    if (dlState.interruptedItems.isNotEmpty) ...[
+                      _buildInterruptedBanner(dlState),
+                      const SizedBox(height: 12),
+                    ],
+                    if (dlState.fifoQueue.isNotEmpty) ...[
+                      _buildQueueSummaryCard(dlState),
+                      const SizedBox(height: 12),
+                    ],
+                    _buildStorageFolderCard(),
+                    const SizedBox(height: 12),
+                    if (_specs != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Text(
+                          'RAM detectada: ${_specs!.totalRamMb} MB • Catálogo v${_catalog!.schemaVersion}',
+                          style: LoriTypography.ctaSubtitle,
+                        ),
+                      ),
+                    for (final model in _catalog!.models) ...[
+                      _buildModelCard(
+                        model: model,
+                        compat: _specs != null
+                            ? capService.evaluate(model, _specs!)
+                            : const ModelCompatibility(
+                                isCompatible: true,
+                                isRecommended: false,
+                              ),
+                        dlState: dlState,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _buildInterruptedBanner(ModelDownloadQueueState dlState) {
+    final interrupted = dlState.interruptedItems;
+    final first = interrupted.first;
+    final firstPct = (first.progress * 100).toStringAsFixed(0);
+    final summaryText = interrupted.length == 1
+        ? '${first.displayName} foi interrompido em $firstPct% quando o app foi encerrado.'
+        : '${interrupted.length} downloads foram interrompidos quando o app foi encerrado.';
+
+    return LoriCard(
+      borderColor: LoriTokens.warning,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                color: LoriTokens.warning,
+                size: 20,
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: SectionTitle('DOWNLOAD INTERROMPIDO'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(summaryText, style: LoriTypography.ctaSubtitle),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () async {
+                  await _downloadController.discardInterruptedDownloads();
+                  await _loadData();
+                },
+                child: const Text(
+                  'Descartar',
+                  style: TextStyle(color: LoriTokens.danger),
+                ),
+              ),
+              const SizedBox(width: 8),
+              NeonOutlinedButton(
+                label: 'Retomar',
+                icon: Icons.play_arrow_rounded,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                onPressed: () async {
+                  if (!await _ensureStoragePermissionWithDialog()) return;
+                  await _ensureNotificationPermissionBestEffort();
+                  await _downloadController.resumeInterruptedDownloads();
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQueueSummaryCard(ModelDownloadQueueState dlState) {
+    final active = dlState.activeItem;
+    final queued = dlState.queuedItems;
+
+    return LoriCard(
+      borderColor: LoriTokens.borderAccent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.queue_rounded,
+                color: LoriTokens.accent,
+                size: 20,
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: SectionTitle('FILA DE DOWNLOADS (FIFO)'),
+              ),
+            ],
+          ),
+          if (active != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Em andamento: ${active.displayName} (${(active.progress * 100).toStringAsFixed(0)}%)',
+              style: LoriTypography.tileLabel.copyWith(
+                color: LoriTokens.accent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          for (int i = 0; i < queued.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Text(
-                      'RAM detectada: ${_specs!.totalRamMb} MB • Catálogo v${_catalog!.schemaVersion}',
+                      '#${i + 1} • ${queued[i].displayName}',
                       style: LoriTypography.ctaSubtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                for (final model in _catalog!.models) ...[
-                  _buildModelCard(
-                    model: model,
-                    compat: _specs != null
-                        ? capService.evaluate(model, _specs!)
-                        : const ModelCompatibility(
-                            isCompatible: true,
-                            isRecommended: false,
-                          ),
+                  IconButton(
+                    tooltip: 'Remover da fila',
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: LoriTokens.textHint,
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        _downloadController.removeFromQueue(queued[i].modelId),
                   ),
-                  const SizedBox(height: 12),
                 ],
-              ],
+              ),
             ),
+        ],
+      ),
     );
   }
 
@@ -322,13 +516,16 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   Widget _buildModelCard({
     required CatalogModel model,
     required ModelCompatibility compat,
+    required ModelDownloadQueueState dlState,
   }) {
     final installed = _installed[model.id];
     final isReady = installed?.status == InstalledModelStatus.ready &&
         _existingModelIds.contains(model.id);
     final isActive = isReady && model.id == _activeModelId;
-    final progress = _downloadProgress[model.id];
+    final dlItem = dlState.itemFor(model.id);
     final isEmulatorFriendly = model.id == 'qwen3-0.6b-q4km';
+    final anotherDownloadRunning =
+        dlState.activeModelId != null && dlState.activeModelId != model.id;
 
     return LoriCard(
       enableGlow: isActive,
@@ -389,6 +586,11 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                   'Rápido p/ emulador / 4 GB',
                   LoriTokens.accent,
                 ),
+              if (dlItem?.status == DownloadUiStatus.queued)
+                _buildBadge(
+                  'Na fila (#${dlItem?.queuePosition ?? 1})',
+                  LoriTokens.warning,
+                ),
               if (model.gated)
                 _buildBadge('Requer Token HF', LoriTokens.warning),
               for (final tag in model.tags)
@@ -407,68 +609,208 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
               ),
             ),
           ],
-          if (progress != null) ...[
+          if (!isReady && dlItem != null) ...[
             const SizedBox(height: 10),
+            _buildDownloadProgressSection(dlItem),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (installed != null ||
+                    (dlItem != null &&
+                        dlItem.status != DownloadUiStatus.queued))
+                  TextButton.icon(
+                    onPressed: () => _deleteModel(model),
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: LoriTokens.danger,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isReady ? 'Excluir' : 'Cancelar',
+                      style: const TextStyle(color: LoriTokens.danger),
+                    ),
+                  ),
+                if (!isActive && isReady)
+                  NeonOutlinedButton(
+                    label: 'Usar modelo',
+                    onPressed:
+                        compat.isCompatible ? () => _activateModel(model) : null,
+                  )
+                else if (!isActive)
+                  _buildDownloadActionButton(
+                    model: model,
+                    compat: compat,
+                    dlItem: dlItem,
+                    anotherDownloadRunning: anotherDownloadRunning,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDownloadProgressSection(ModelDownloadItemState dlItem) {
+    final pct = (dlItem.progress * 100).toStringAsFixed(0);
+    switch (dlItem.status) {
+      case DownloadUiStatus.downloading:
+        final bytesLabel = dlItem.totalBytes > 0
+            ? ' • ${_formatBytes(dlItem.downloadedBytes)} / ${_formatBytes(dlItem.totalBytes)}'
+            : '';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             LinearProgressIndicator(
-              value: progress,
+              value: dlItem.progress.clamp(0.0, 1.0),
               backgroundColor: LoriTokens.bgDeep,
               valueColor:
                   const AlwaysStoppedAnimation<Color>(LoriTokens.accent),
             ),
             const SizedBox(height: 4),
             Text(
-              'Baixando: ${(progress * 100).toStringAsFixed(0)}%',
+              'Baixando: $pct%$bytesLabel',
               style: LoriTypography.messageTime.copyWith(
                 color: LoriTokens.accentSoft,
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (installed != null)
-                TextButton.icon(
-                  onPressed: () => _deleteModel(model),
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: LoriTokens.danger,
-                    size: 18,
-                  ),
-                  label: const Text(
-                    'Excluir',
-                    style: TextStyle(color: LoriTokens.danger),
-                  ),
-                ),
-              const SizedBox(width: 8),
-              if (!isActive && isReady)
-                NeonOutlinedButton(
-                  label: 'Usar modelo',
-                  onPressed:
-                      compat.isCompatible ? () => _activateModel(model) : null,
-                )
-              else if (!isActive)
-                NeonOutlinedButton(
-                  label: progress != null ? 'Pausar' : 'Baixar',
-                  icon: progress != null
-                      ? Icons.pause_rounded
-                      : Icons.download_rounded,
-                  onPressed: !compat.isCompatible
-                      ? null
-                      : () {
-                          if (progress != null) {
-                            ref
-                                .read(modelManagerProvider)
-                                .pauseDownload(model.id);
-                          } else {
-                            _downloadModel(model);
-                          }
-                        },
-                ),
-            ],
+        );
+      case DownloadUiStatus.verifying:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const LinearProgressIndicator(
+              backgroundColor: LoriTokens.bgDeep,
+              valueColor: AlwaysStoppedAnimation<Color>(LoriTokens.accent),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Verificando integridade do arquivo…',
+              style: LoriTypography.messageTime.copyWith(
+                color: LoriTokens.accentSoft,
+              ),
+            ),
+          ],
+        );
+      case DownloadUiStatus.queued:
+        return Text(
+          'Aguardando na fila (posição #${dlItem.queuePosition ?? 1})…',
+          style: LoriTypography.messageTime.copyWith(
+            color: LoriTokens.warning,
           ),
-        ],
-      ),
+        );
+      case DownloadUiStatus.paused:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LinearProgressIndicator(
+              value: dlItem.progress.clamp(0.0, 1.0),
+              backgroundColor: LoriTokens.bgDeep,
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(LoriTokens.warning),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Pausado em $pct%',
+              style: LoriTypography.messageTime.copyWith(
+                color: LoriTokens.warning,
+              ),
+            ),
+          ],
+        );
+      case DownloadUiStatus.interrupted:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LinearProgressIndicator(
+              value: dlItem.progress.clamp(0.0, 1.0),
+              backgroundColor: LoriTokens.bgDeep,
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(LoriTokens.warning),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Interrompido em $pct% (app encerrado)',
+              style: LoriTypography.messageTime.copyWith(
+                color: LoriTokens.warning,
+              ),
+            ),
+          ],
+        );
+      case DownloadUiStatus.failed:
+        return Text(
+          dlItem.errorMessagePt ?? 'Falha ao baixar modelo.',
+          style: LoriTypography.messageTime.copyWith(
+            color: LoriTokens.danger,
+          ),
+        );
+    }
+  }
+
+  Widget _buildDownloadActionButton({
+    required CatalogModel model,
+    required ModelCompatibility compat,
+    required ModelDownloadItemState? dlItem,
+    required bool anotherDownloadRunning,
+  }) {
+    if (!compat.isCompatible) {
+      return const NeonOutlinedButton(
+        label: 'Baixar',
+        icon: Icons.download_rounded,
+        onPressed: null,
+      );
+    }
+
+    if (dlItem != null) {
+      switch (dlItem.status) {
+        case DownloadUiStatus.downloading:
+          return NeonOutlinedButton(
+            label: 'Pausar',
+            icon: Icons.pause_rounded,
+            onPressed: () => _downloadController.pauseDownload(model.id),
+          );
+        case DownloadUiStatus.verifying:
+          return const NeonOutlinedButton(
+            label: 'Verificando…',
+            icon: Icons.hourglass_top_rounded,
+            onPressed: null,
+          );
+        case DownloadUiStatus.queued:
+          return NeonOutlinedButton(
+            label: 'Sair da fila',
+            icon: Icons.remove_circle_outline_rounded,
+            onPressed: () => _downloadController.removeFromQueue(model.id),
+          );
+        case DownloadUiStatus.paused:
+        case DownloadUiStatus.interrupted:
+          return NeonOutlinedButton(
+            label: anotherDownloadRunning ? 'Enfileirar retomada' : 'Retomar',
+            icon: Icons.play_arrow_rounded,
+            onPressed: () => _resumeSingleModel(model),
+          );
+        case DownloadUiStatus.failed:
+          return NeonOutlinedButton(
+            label: anotherDownloadRunning ? 'Adicionar à fila' : 'Tentar novamente',
+            icon: Icons.refresh_rounded,
+            onPressed: () => _enqueueModelDownload(model),
+          );
+      }
+    }
+
+    return NeonOutlinedButton(
+      label: anotherDownloadRunning ? 'Adicionar à fila' : 'Baixar',
+      icon: anotherDownloadRunning
+          ? Icons.playlist_add_rounded
+          : Icons.download_rounded,
+      onPressed: () => _enqueueModelDownload(model),
     );
   }
 
@@ -489,5 +831,15 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
         ),
       ),
     );
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes <= 0) return '0 MB';
+    final gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1.0) {
+      return '${gb.toStringAsFixed(2).replaceAll('.', ',')} GB';
+    }
+    final mb = bytes / (1024 * 1024);
+    return '${mb.toStringAsFixed(0)} MB';
   }
 }

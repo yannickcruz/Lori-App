@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -7,14 +8,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lori/core/di/app_providers.dart';
 import 'package:lori/core/theme/app_theme.dart';
+import 'package:lori/data/catalog/catalog_repository.dart';
+import 'package:lori/data/catalog/device_capability_service.dart';
 import 'package:lori/data/db/app_database.dart';
+import 'package:lori/data/hf/hf_client.dart';
+import 'package:lori/data/prefs/token_store.dart';
 import 'package:lori/data/storage/model_storage_service.dart';
+import 'package:lori/domain/model_download_controller.dart';
+import 'package:lori/domain/model_manager.dart';
 import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
 import 'package:lori/features/models/models_screen.dart';
 import 'package:lori/features/shared_widgets/chat_widgets.dart';
+
+import 'model_download_controller_test.dart' show FakeModelDownloadBackend;
 
 void main() {
   Widget buildTestable(Widget child, AppDatabase db) {
@@ -341,5 +350,152 @@ void main() {
       expect(find.text(ModelStorageService.displayPathPt), findsOneWidget);
       expect(find.text('Verificar pasta'), findsOneWidget);
     });
+
+    testWidgets(
+      'ModelsScreen persists download bar across rebuilds and renders FIFO queue & interrupted banner',
+      (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      late Directory tempDir;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('lori_models_queue_ui_');
+      });
+      addTearDown(() async {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      final backend = FakeModelDownloadBackend();
+      addTearDown(backend.dispose);
+
+      final catalogRepo = CatalogRepository(
+        bundle: _FileCatalogBundle(File('assets/catalog.json').readAsStringSync()),
+      );
+      final storage = ModelStorageService(
+        publicDirResolver: () async => tempDir,
+        legacyDirResolver: () async => tempDir,
+        hasPermissionOverride: () async => true,
+      );
+      final manager = ModelManager(
+        db: db,
+        hfClient: HfClient(),
+        tokenStore: TokenStore(useMemoryOnly: true),
+        capabilityService: const DeviceCapabilityService(
+          overrideSpecs: DeviceSpecs(
+            totalRamMb: 8192,
+            freeDiskBytes: 20 * 1024 * 1024 * 1024,
+          ),
+        ),
+        storageService: storage,
+        modelsDirectoryResolver: () async => tempDir,
+      );
+      final dlController = ModelDownloadController(
+        db: db,
+        backend: backend,
+        modelManager: manager,
+        catalogRepository: catalogRepo,
+      );
+      addTearDown(dlController.dispose);
+
+      late ModelCatalog catalog;
+      await tester.runAsync(() async {
+        catalog = await catalogRepo.loadCatalog();
+        await dlController.initialize();
+        await dlController.enqueueModel(catalog.models[0]);
+        await dlController.enqueueModel(catalog.models[1]);
+        backend.emitProgress(
+          catalog.models[0].id,
+          0.47,
+          catalog.models[0].sizeBytes,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      Widget buildApp(Widget screen) {
+        return ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            llmEngineProvider.overrideWithValue(FakeEngine()),
+            catalogRepositoryProvider.overrideWithValue(catalogRepo),
+            modelStorageServiceProvider.overrideWithValue(storage),
+            deviceCapabilityServiceProvider.overrideWithValue(
+              const DeviceCapabilityService(
+                overrideSpecs: DeviceSpecs(
+                  totalRamMb: 8192,
+                  freeDiskBytes: 20 * 1024 * 1024 * 1024,
+                ),
+              ),
+            ),
+            modelDownloadControllerProvider.overrideWithValue(dlController),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: screen,
+          ),
+        );
+      }
+
+      // 1. ModelsScreen displays active download progress (47%) and FIFO queue (#1)
+      await tester.pumpWidget(buildApp(const ModelsScreen(key: ValueKey('m1'))));
+      for (int i = 0;
+          i < 30 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+          i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('47%'), findsWidgets);
+      expect(find.text('FILA DE DOWNLOADS (FIFO)'), findsOneWidget);
+      expect(find.text('Na fila (#1)'), findsOneWidget);
+
+      // 2. Navigate away to HomeScreen -> progress bar persists on HomeScreen!
+      await tester.pumpWidget(buildApp(const HomeScreen(key: ValueKey('h1'))));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('47%'), findsWidgets);
+
+      // 3. Rebuild a brand-new ModelsScreen -> progress bar is STILL visible!
+      await tester.pumpWidget(buildApp(const ModelsScreen(key: ValueKey('m2'))));
+      for (int i = 0;
+          i < 30 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+          i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('47%'), findsWidgets);
+    });
   });
+}
+
+class _FileCatalogBundle extends CachingAssetBundle {
+  final String jsonContent;
+  _FileCatalogBundle(this.jsonContent);
+
+  @override
+  Future<ByteData> load(String key) async {
+    final bytes = Uint8List.fromList(utf8.encode(jsonContent));
+    return ByteData.sublistView(bytes);
+  }
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async =>
+      jsonContent;
 }

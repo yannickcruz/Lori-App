@@ -11,7 +11,9 @@ import 'model_download_backend.dart';
 class BackgroundModelDownloadBackend implements ModelDownloadBackend {
   static const String modelsGroup = 'lori_models';
 
-  final bd.FileDownloader _downloader;
+  bd.FileDownloader? _injectedDownloader;
+  bd.FileDownloader get _client => _injectedDownloader ??= bd.FileDownloader();
+
   final StreamController<ModelDownloadEvent> _eventController =
       StreamController<ModelDownloadEvent>.broadcast();
   final Map<String, bd.DownloadTask> _knownTasks = {};
@@ -21,7 +23,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
   String? _configuredTempPath;
 
   BackgroundModelDownloadBackend({bd.FileDownloader? downloader})
-      : _downloader = downloader ?? bd.FileDownloader();
+      : _injectedDownloader = downloader;
 
   @override
   Stream<ModelDownloadEvent> get events => _eventController.stream;
@@ -35,13 +37,13 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
   Future<void> _doInitialize() async {
     // Register group callbacks BEFORE calling FileDownloader().start()
     // so missed background events are routed directly to our controller.
-    _downloader.registerCallbacks(
+    _client.registerCallbacks(
       group: modelsGroup,
       taskStatusCallback: _handleStatusUpdate,
       taskProgressCallback: _handleProgressUpdate,
     );
 
-    _downloader.configureNotificationForGroup(
+    _client.configureNotificationForGroup(
       modelsGroup,
       running: const bd.TaskNotification(
         'Baixando {displayName}',
@@ -63,7 +65,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
     );
 
     try {
-      await _downloader.configure(
+      await _client.configure(
         globalConfig: const [
           // Enforce strictly 1 active download at a time in the native layer too.
           (bd.Config.holdingQueue, (1, 1, 1)),
@@ -77,7 +79,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
       // Best effort: some desktop/test contexts may ignore Android-only configs.
     }
 
-    await _downloader.start(
+    await _client.start(
       autoCleanDatabase: true,
       doRescheduleKilledTasks: false,
     );
@@ -88,7 +90,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
   Future<bool> hasNotificationPermission() async {
     if (!Platform.isAndroid) return true;
     final bdStatus =
-        await _downloader.permissions.status(bd.PermissionType.notifications);
+        await _client.permissions.status(bd.PermissionType.notifications);
     if (bdStatus == bd.PermissionStatus.granted) return true;
     return ph.Permission.notification.isGranted;
   }
@@ -99,7 +101,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
     if (await hasNotificationPermission()) return true;
 
     final status =
-        await _downloader.permissions.request(bd.PermissionType.notifications);
+        await _client.permissions.request(bd.PermissionType.notifications);
     if (status == bd.PermissionStatus.granted) return true;
 
     final phStatus = await ph.Permission.notification.request();
@@ -113,7 +115,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
 
     final task = _buildTask(request);
     _knownTasks[request.modelId] = task;
-    return _downloader.enqueue(task);
+    return _client.enqueue(task);
   }
 
   @override
@@ -121,7 +123,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
     await initialize();
     final task = await _resolveTask(modelId);
     if (task == null) return false;
-    return _downloader.pause(task);
+    return _client.pause(task);
   }
 
   @override
@@ -133,28 +135,28 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
     // to a freshly constructed DownloadTask with matching taskId.
     final task = await _resolveTask(request.modelId) ?? _buildTask(request);
     _knownTasks[request.modelId] = task;
-    return _downloader.resume(task);
+    return _client.resume(task);
   }
 
   @override
   Future<bool> cancel(String modelId) async {
     await initialize();
     _knownTasks.remove(modelId);
-    final canceled = await _downloader.cancelTaskWithId(modelId);
-    await _downloader.database.deleteRecordWithId(modelId);
+    final canceled = await _client.cancelTaskWithId(modelId);
+    await _client.database.deleteRecordWithId(modelId);
     return canceled;
   }
 
   @override
   Future<void> syncFromBackground() async {
     await initialize();
-    await _downloader.resumeFromBackground();
+    await _client.resumeFromBackground();
   }
 
   @override
   Future<Set<String>> getLiveTaskIds() async {
     await initialize();
-    final ids = await _downloader.allTaskIds(
+    final ids = await _client.allTaskIds(
       group: modelsGroup,
       includeTasksWaitingToRetry: true,
     );
@@ -164,7 +166,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
   @override
   Future<List<TrackedBackendDownload>> getTrackedDownloads() async {
     await initialize();
-    final records = await _downloader.database.allRecords(group: modelsGroup);
+    final records = await _client.database.allRecords(group: modelsGroup);
     final result = <TrackedBackendDownload>[];
     for (final rec in records) {
       if (rec.task is bd.DownloadTask) {
@@ -193,13 +195,13 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
   Future<void> clearTrackedRecord(String modelId) async {
     await initialize();
     _knownTasks.remove(modelId);
-    await _downloader.database.deleteRecordWithId(modelId);
+    await _client.database.deleteRecordWithId(modelId);
   }
 
   @override
   Future<void> dispose() async {
-    if (_initialized) {
-      _downloader.unregisterCallbacks(group: modelsGroup);
+    if (_initialized && _injectedDownloader != null) {
+      _injectedDownloader!.unregisterCallbacks(group: modelsGroup);
     }
     await _eventController.close();
   }
@@ -215,7 +217,7 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
-      await _downloader.configure(
+      await _client.configure(
         androidConfig: (bd.Config.tempFilePath, tempDirPath),
       );
       _configuredTempPath = tempDirPath;
@@ -228,13 +230,13 @@ class BackgroundModelDownloadBackend implements ModelDownloadBackend {
     final cached = _knownTasks[modelId];
     if (cached != null) return cached;
 
-    final live = await _downloader.taskForId(modelId);
+    final live = await _client.taskForId(modelId);
     if (live is bd.DownloadTask) {
       _knownTasks[modelId] = live;
       return live;
     }
 
-    final record = await _downloader.database.recordForId(modelId);
+    final record = await _client.database.recordForId(modelId);
     if (record != null && record.task is bd.DownloadTask) {
       final task = record.task as bd.DownloadTask;
       _knownTasks[modelId] = task;

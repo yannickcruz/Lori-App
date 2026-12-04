@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/di/app_providers.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
+import '../../domain/model_download_controller.dart';
 import '../../domain/models/catalog_model.dart';
 import '../shared_widgets/lori_card.dart';
 import '../shared_widgets/lori_scaffold.dart';
@@ -44,11 +45,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   String _activeLicense = 'Apache-2.0';
   ModelSummaryState _modelState = ModelSummaryState.noneInstalled;
   double _downloadProgress = 0.0;
+  int _lastCompletedVersion = 0;
+  late final ModelDownloadController _downloadController;
 
   @override
   void initState() {
     super.initState();
+    _downloadController = ref.read(modelDownloadControllerProvider);
+    _lastCompletedVersion = _downloadController.state.completedVersion;
+    _downloadController.addListener(_onDownloadStateChanged);
     _refreshActiveModelInfo();
+  }
+
+  @override
+  void dispose() {
+    _downloadController.removeListener(_onDownloadStateChanged);
+    super.dispose();
+  }
+
+  void _onDownloadStateChanged() {
+    if (!mounted) return;
+    final currentCompleted = _downloadController.state.completedVersion;
+    if (currentCompleted != _lastCompletedVersion) {
+      _lastCompletedVersion = currentCompleted;
+      _refreshActiveModelInfo();
+    }
   }
 
   Future<void> _refreshActiveModelInfo() async {
@@ -200,18 +221,79 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const SectionTitle('MODELO ATUAL'),
                 const SizedBox(height: 8),
 
-                // 4. Card do modelo
-                ModelSummaryCard(
-                  modelName: _activeModelName,
-                  state: _modelState,
-                  downloadProgress: _downloadProgress,
-                  sizeLabel: _activeSizeLabel,
-                  minRamMb: _activeMinRam,
-                  contextLength: _activeContext,
-                  license: _activeLicense,
-                  measuredTokensPerSec: engine.lastTokensPerSecond,
-                  onActionTap: () =>
-                      _navigateOrCall(widget.onOpenModels, '/models'),
+                // 4. Card do modelo (reflete fila/progresso global ao vivo)
+                ListenableBuilder(
+                  listenable: _downloadController,
+                  builder: (context, _) {
+                    final dlState = _downloadController.state;
+                    final primary = dlState.primaryDisplayItem;
+                    if (primary != null) {
+                      final queueCount = dlState.fifoQueue.length;
+                      final pct = (primary.progress * 100).toStringAsFixed(0);
+                      final (cardState, subtitle, actionLabel) =
+                          switch (primary.status) {
+                        DownloadUiStatus.downloading => (
+                            ModelSummaryState.downloading,
+                            queueCount > 0
+                                ? 'Baixando ($pct%) • +$queueCount na fila'
+                                : 'Baixando ($pct%)…',
+                            'Ver fila',
+                          ),
+                        DownloadUiStatus.verifying => (
+                            ModelSummaryState.downloading,
+                            'Verificando integridade…',
+                            'Ver fila',
+                          ),
+                        DownloadUiStatus.queued => (
+                            ModelSummaryState.downloading,
+                            'Na fila (#${primary.queuePosition ?? 1})',
+                            'Ver fila',
+                          ),
+                        DownloadUiStatus.interrupted => (
+                            ModelSummaryState.interrupted,
+                            'Interrompido em $pct% (app encerrado)',
+                            'Retomar',
+                          ),
+                        DownloadUiStatus.paused => (
+                            ModelSummaryState.paused,
+                            'Pausado em $pct%',
+                            'Retomar',
+                          ),
+                        DownloadUiStatus.failed => (
+                            ModelSummaryState.interrupted,
+                            'Falha no download ($pct%)',
+                            'Ver fila',
+                          ),
+                      };
+                      return ModelSummaryCard(
+                        modelName: primary.displayName,
+                        state: cardState,
+                        downloadProgress: primary.progress,
+                        statusSubtitleOverride: subtitle,
+                        actionLabelOverride: actionLabel,
+                        sizeLabel: _activeSizeLabel,
+                        minRamMb: _activeMinRam,
+                        contextLength: _activeContext,
+                        license: _activeLicense,
+                        measuredTokensPerSec: engine.lastTokensPerSecond,
+                        onActionTap: () =>
+                            _navigateOrCall(widget.onOpenModels, '/models'),
+                      );
+                    }
+
+                    return ModelSummaryCard(
+                      modelName: _activeModelName,
+                      state: _modelState,
+                      downloadProgress: _downloadProgress,
+                      sizeLabel: _activeSizeLabel,
+                      minRamMb: _activeMinRam,
+                      contextLength: _activeContext,
+                      license: _activeLicense,
+                      measuredTokensPerSec: engine.lastTokensPerSecond,
+                      onActionTap: () =>
+                          _navigateOrCall(widget.onOpenModels, '/models'),
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
 
