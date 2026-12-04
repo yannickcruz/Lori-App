@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bg_downloader_cancel">Cancelar</string>
+    <string name="bg_downloader_pause">Pausar</string>
+    <string name="bg_downloader_resume">Retomar</string>
+    <string name="bg_downloader_notification_channel_name">Downloads de modelos</string>
+    <string name="bg_downloader_notification_channel_description">Mostra o progresso do download dos modelos locais da Lori</string>
+</resources>

@@ -1,6 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Internet is used strictly for downloading GGUF models from Hugging Face -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Download progress notifications & foreground service (Android 13+/14+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- AlarmClock intent permission (non-dangerous) -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Public Lori/models folder access for offline GGUF models -->
@@ -39,6 +44,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 
     <queries>
