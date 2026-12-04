@@ -414,6 +414,34 @@ void main() {
         text: 'Tira aquele item da lista agora',
       );
       expect(await db.listTasks(), isEmpty);
+
+      // Delete via <tool_call> with "arguments" and string id
+      final t2 = await db.addTask('Enviar proposta');
+      replyNext =
+          '<tool_call>{"name":"delete_task","arguments":{"id":"${t2.id}"}}</tool_call>';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Remove o item da proposta',
+      );
+      expect(await db.listTasks(), isEmpty);
+
+      // Anti-hallucination guard: LLM claims deletion in plain text without <tool>
+      await db.addTask('Comprar leite');
+      replyNext = 'Pronto! A tarefa Comprar leite foi excluída com sucesso.';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Lori, dê fim naquela anotação do leite',
+      );
+      expect(await db.listTasks(), isEmpty);
+
+      // Anti-hallucination guard when task doesn't exist: never claim fake deletion
+      replyNext = 'Pronto! Excluí a tarefa Inexistente.';
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Dê fim naquela anotação fantasma agora',
+      );
+      final msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.content, contains('Nenhuma tarefa foi removida'));
     });
   });
 }

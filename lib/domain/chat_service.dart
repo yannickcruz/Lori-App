@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../actions/action_router.dart';
+import '../actions/task_semantics.dart';
 import '../core/errors/app_exception.dart';
 import '../data/db/app_database.dart';
 import '../engine/llm_engine.dart';
@@ -265,11 +266,15 @@ class ChatService {
           ),
         )) {
           buffer.write(token);
-          await db.updateMessage(
-            id: assistantPlaceholder.id,
-            content: buffer.toString(),
-          );
-          await notifyUi();
+          final partial = buffer.toString();
+          // Do not flash raw <tool>/<tool_call> XML tags while streaming.
+          if (!_looksLikeToolMarkup(partial)) {
+            await db.updateMessage(
+              id: assistantPlaceholder.id,
+              content: partial,
+            );
+            await notifyUi();
+          }
         }
       } on LoriException catch (e) {
         await db.updateMessage(
@@ -285,7 +290,7 @@ class ChatService {
 
       final finalOutput = buffer.toString().trim();
 
-      // Check if the LLM emitted a `<tool>{...}</tool>` fallback call
+      // Check if the LLM emitted a `<tool>{...}</tool>` / `<tool_call>` fallback
       final fallbackTool =
           await actionRouter.tryHandleLlmToolCall(finalOutput);
       if (fallbackTool.handled && fallbackTool.responseText != null) {
@@ -295,6 +300,26 @@ class ChatService {
           status: MessageStatus.done,
           quickReplies: fallbackTool.quickReplies,
           pendingAction: fallbackTool.pendingAction,
+        );
+      } else if (!_stopRequested &&
+          _isTaskDeletionClaimOrIntent(
+            userText: displayUserText,
+            llmText: finalOutput,
+          )) {
+        // Anti-hallucination guard: never let the LLM claim a task was deleted
+        // in plain text without an actual SQLite delete/disambiguation step.
+        final recovered = await actionRouter.recoverTaskDeletionFromContext(
+          userText: displayUserText,
+          llmText: finalOutput,
+        );
+        final responseText = recovered?.responseText ??
+            'Não consegui identificar qual tarefa excluir. Nenhuma tarefa foi removida.';
+        await db.updateMessage(
+          id: assistantPlaceholder.id,
+          content: responseText,
+          status: MessageStatus.done,
+          quickReplies: recovered?.quickReplies ?? const [],
+          pendingAction: recovered?.pendingAction,
         );
       } else {
         final textToSave = finalOutput.isNotEmpty
@@ -326,5 +351,28 @@ class ChatService {
     _stopRequested = true;
     await engine.stop();
     _status = ChatStatus.idle;
+  }
+
+  static bool _looksLikeToolMarkup(String text) {
+    final trimmed = text.trimLeft().toLowerCase();
+    return trimmed.startsWith('<tool') ||
+        trimmed.contains('<tool>') ||
+        trimmed.contains('<tool_call>');
+  }
+
+  static bool _isTaskDeletionClaimOrIntent({
+    required String userText,
+    required String llmText,
+  }) {
+    final normLlm = normalizePtBr(llmText);
+    final llmClaim = RegExp(
+      r'\b(exclui|excluido|excluida|apaguei|apagado|apagada|removi|removido|removida|deletei|deletado|deletada)\b.*\btarefas?\b|\btarefas?\b.*\b(excluido|excluida|apagado|apagada|removido|removida|deletado|deletada)\b',
+    ).hasMatch(normLlm);
+    if (llmClaim) return true;
+
+    final normUser = normalizePtBr(userText);
+    return RegExp(
+      r'\b(excluir|exclua|exclui|apagar|apague|apaga|deletar|delete|deleta|remover|remova|remove|tirar|tire|tira|descartar|descarte|eliminar|elimine)\b.*\btarefas?\b',
+    ).hasMatch(normUser);
   }
 }

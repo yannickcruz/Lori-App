@@ -131,6 +131,12 @@ void main() {
     test('matches explicit numeric ID', () {
       final byId = TaskMatcher.findMatches(tasks, '#3');
       expect(byId.map((t) => t.id), [3]);
+
+      final byInjectedPromptFormat = TaskMatcher.findMatches(
+        tasks,
+        '#3 "Revisar o relatório mensal" [Em Andamento]',
+      );
+      expect(byInjectedPromptFormat.map((t) => t.id), [3]);
     });
   });
 }

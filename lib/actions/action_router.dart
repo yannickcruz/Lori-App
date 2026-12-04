@@ -328,12 +328,14 @@ class ActionRouter {
       }
     }
 
-    // 2. Timer control & dismissal rules MUST run before creation rules.
+    // 2. Timer control & dismissal rules MUST run before creation rules,
+    // unless the user is explicitly referring to a task in "Minhas Tarefas".
+    final mentionsTask = RegExp(r'\btarefas?\b').hasMatch(lower);
     final hasTimerKeyword = RegExp(
       r'\b(timer|timers|cronômetro|cronometro|cronômetros|cronometros|contagem)\b',
     ).hasMatch(lower);
 
-    if (hasTimerKeyword) {
+    if (!mentionsTask && hasTimerKeyword) {
       final hasPauseVerb = RegExp(
         r'\b(pausar|pause|pausa|congelar|congele|segurar|segure|dar\s+uma\s+pausa|colocar\s+em\s+pausa)\b',
       ).hasMatch(lower);
@@ -360,11 +362,12 @@ class ActionRouter {
       r'\b(desativar|desative|desativa|desligar|desligue|desliga|cancelar|cancele|cancela|apagar|apague|apaga|remover|remova|excluir|exclua|parar|pare|silenciar|silencie|dispensar|dispense|tirar|tire|encerrar|encerre|encerra|finalizar|finalize|finaliza|terminar|termine|termina|interromper|interrompa|fechar|feche|zerar|zere|resetar|resete)\b|\bpara\s+(?:o|os|esse|este|meu)\s+(?:alarme|alarmes|despertador|timer|timers|cron[ôo]metro|cron[ôo]metros)\b',
     ).hasMatch(lower);
 
-    if (hasDismissVerb && hasTimerKeyword) {
+    if (!mentionsTask && hasDismissVerb && hasTimerKeyword) {
       return _handleCancelTimer();
     }
 
-    if (hasDismissVerb &&
+    if (!mentionsTask &&
+        hasDismissVerb &&
         RegExp(r'\b(alarme|alarmes|despertador|despertadores)\b')
             .hasMatch(lower)) {
       final dismissAll = RegExp(r'\b(todos|todas|tudo)\b').hasMatch(lower);
@@ -403,7 +406,7 @@ class ActionRouter {
     }
 
     // 3. Timer creation rules ("timer de 10 minutos", "cronômetro de 5 min")
-    if (hasTimerKeyword) {
+    if (!mentionsTask && hasTimerKeyword) {
       final duration = timeParser.parseDuration(text);
       if (duration != null && duration.inSeconds > 0) {
         final useAndroidClock =
@@ -414,7 +417,8 @@ class ActionRouter {
     }
 
     // 3. Alarm rules ("definir um alarme para amanhã às 7 da manhã")
-    if (RegExp(r'\b(alarme|despertador|me\s+acorda|acordar)\b').hasMatch(lower)) {
+    if (!mentionsTask &&
+        RegExp(r'\b(alarme|despertador|me\s+acorda|acordar)\b').hasMatch(lower)) {
       final parsed = timeParser.parseDateTime(text);
       if (parsed != null) {
         if (parsed.isAmbiguousPeriod) {
@@ -462,10 +466,8 @@ class ActionRouter {
       }
     }
 
-    // 4. Task CRUD rules (list -> delete -> update status -> edit -> add)
-    final listTasksResult = await _tryHandleListTasks(text);
-    if (listTasksResult != null) return listTasksResult;
-
+    // 4. Task CRUD rules (mutations MUST run before listing so phrases like
+    // "excluir X das minhas tarefas" are never hijacked as list_tasks).
     final deleteTaskResult = await _tryHandleDeleteTask(text);
     if (deleteTaskResult != null) return deleteTaskResult;
 
@@ -479,6 +481,10 @@ class ActionRouter {
     final taskResult = await _tryHandleAddTask(text);
     if (taskResult != null) return taskResult;
 
+    // 6. List tasks (runs after task mutations)
+    final listTasksResult = await _tryHandleListTasks(text);
+    if (listTasksResult != null) return listTasksResult;
+
     // 6. Add event / agenda ("Lori, pode agendar um compromisso no dentista amanhã às 14h?")
     final eventResult = await _tryHandleAddEvent(text);
     if (eventResult != null) return eventResult;
@@ -486,16 +492,35 @@ class ActionRouter {
     return ActionRouteResult.unhandled;
   }
 
-  /// Fallback parser for `<tool>{"name":"...","args":{...}}</tool>` output from the LLM.
+  /// Fallback parser for `<tool>{...}</tool>` or `<tool_call>{...}</tool_call>`
+  /// output from the local LLM.
   Future<ActionRouteResult> tryHandleLlmToolCall(String llmOutput) async {
-    final match = RegExp(r'<tool>\s*(\{.*?\})\s*</tool>', dotAll: true)
-        .firstMatch(llmOutput);
-    if (match == null) return ActionRouteResult.unhandled;
+    final tagMatch = RegExp(
+      r'<tool(?:_call)?>\s*(\{.*?\})\s*</tool(?:_call)?>',
+      caseSensitive: false,
+      dotAll: true,
+    ).firstMatch(llmOutput);
+
+    final rawJson = tagMatch?.group(1) ?? _extractRawToolJson(llmOutput);
+    if (rawJson == null) return ActionRouteResult.unhandled;
 
     try {
-      final decoded = jsonDecode(match.group(1)!) as Map<String, dynamic>;
+      final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
       final name = decoded['name'] as String?;
-      final args = decoded['args'] as Map<String, dynamic>? ?? const {};
+      final dynamic rawArgs = decoded['args'] ?? decoded['arguments'];
+      final Map<String, dynamic> args;
+      if (rawArgs is Map<String, dynamic>) {
+        args = rawArgs;
+      } else if (rawArgs is Map) {
+        args = Map<String, dynamic>.from(rawArgs);
+      } else if (rawArgs is String && rawArgs.trim().isNotEmpty) {
+        final parsedArgs = jsonDecode(rawArgs);
+        args = parsedArgs is Map
+            ? Map<String, dynamic>.from(parsedArgs)
+            : const {};
+      } else {
+        args = const {};
+      }
       if (name == null) return ActionRouteResult.unhandled;
 
       switch (name) {
@@ -578,9 +603,8 @@ class ActionRouter {
           final rawFilter = (args['filter'] as String?)?.trim() ?? 'in_progress';
           return await _listTasksByFilter(rawFilter);
         case 'update_task_status':
-          final query =
-              ((args['query'] ?? args['title']) as String?)?.trim();
-          final id = (args['id'] as num?)?.toInt();
+          final query = _extractTaskQueryArg(args);
+          final id = _parseFlexibleInt(args['id'] ?? args['task_id']);
           final rawStatus = (args['status'] as String?)?.trim();
           if (rawStatus == null || rawStatus.isEmpty) {
             return ActionRouteResult.unhandled;
@@ -593,18 +617,16 @@ class ActionRouter {
             targetStatus: targetStatus,
           );
         case 'complete_task':
-          final query =
-              ((args['query'] ?? args['title']) as String?)?.trim();
-          final id = (args['id'] as num?)?.toInt();
+          final query = _extractTaskQueryArg(args);
+          final id = _parseFlexibleInt(args['id'] ?? args['task_id']);
           return await _executeUpdateTaskStatus(
             id: id,
             query: query,
             targetStatus: TaskStatus.done,
           );
         case 'update_task':
-          final id = (args['id'] as num?)?.toInt();
-          final query =
-              ((args['query'] ?? args['title']) as String?)?.trim();
+          final id = _parseFlexibleInt(args['id'] ?? args['task_id']);
+          final query = _extractTaskQueryArg(args);
           final newTitle = (args['new_title'] ?? args['title']) as String?;
           final hasDesc = args.containsKey('description');
           final rawDesc = (args['description'] as String?)?.trim();
@@ -632,9 +654,8 @@ class ActionRouter {
             newStatus: parsedStatus,
           );
         case 'delete_task':
-          final id = (args['id'] as num?)?.toInt();
-          final query =
-              ((args['query'] ?? args['title']) as String?)?.trim();
+          final id = _parseFlexibleInt(args['id'] ?? args['task_id']);
+          final query = _extractTaskQueryArg(args);
           return await _executeDeleteTask(id: id, query: query);
         case 'add_event':
           final title = (args['title'] as String?)?.trim();
@@ -685,6 +706,13 @@ class ActionRouter {
   Future<ActionRouteResult?> _tryHandleListTasks(String originalText) async {
     final lower = _stripConversationalLead(originalText).toLowerCase();
     final norm = normalizePtBr(lower);
+
+    // Guard: never hijack explicit task mutation requests as list_tasks.
+    if (RegExp(
+      r'\b(excluir|exclua|exclui|apagar|apague|apaga|deletar|delete|deleta|remover|remova|remove|tirar|tire|tira|descartar|descarte|eliminar|elimine|limpar|limpe|criar|crie|cria|adicionar|adicione|adiciona|anotar|anote|anota|editar|edite|edita|renomear|renomeie|alterar|altere|mudar|mude|concluir|conclua|finalizar|finalize|marcar|marque)\b',
+    ).hasMatch(norm)) {
+      return null;
+    }
 
     final asksHistory = RegExp(
       r'\b(historico de tarefas|tarefas antigas|tarefas arquivadas|ver historico)\b',
@@ -788,12 +816,20 @@ class ActionRouter {
   Future<ActionRouteResult?> _tryHandleDeleteTask(String originalText) async {
     final cleanedLead = _stripConversationalLead(originalText);
 
+    const deleteVerbs =
+        r'(?:excluir|exclua|exclui|apagar|apague|apaga|deletar|delete|deleta|remover|remova|remove|tirar|tire|tira|descartar|descarte|eliminar|elimine|limpar|limpe)';
+    const optForMe = r'(?:\s+(?:pra|para)\s+mim)?';
+    const determiners =
+        r'(?:(?:a|o|as|os)\s+)?(?:(?:minha|meu|minhas|meus|essa|esse|esta|este|aquela|aquele)\s+)?';
+
+    // 1. Explicit "tarefa" + target query: "exclua a minha tarefa comprar pão, por favor"
     final deleteWithTaskRegex = RegExp(
-      r'^(?:excluir|exclua|exclui|apagar|apague|apaga|deletar|delete|deleta|remover|remova|remove|tirar|tire)\s+(?:(?:a|minha|essa|esta)\s+)?tarefa\s*(?:chamada\s+|com\s+nome\s+)?[:\-]?\s*(.+)$',
+      '^$deleteVerbs$optForMe\\s+${determiners}tarefa\\s*(?:chamada\\s+|com\\s+(?:o\\s+)?nome\\s+|intitulada\\s+|n[úu]mero\\s+|n[º°]\\s*|de\\s+)?[:\\-]?\\s*(.+)\$',
       caseSensitive: false,
     );
+    // 2. "... das (minhas) tarefas" / "... da (minha) lista de tarefas"
     final deleteFromTasksRegex = RegExp(
-      r'^(?:excluir|exclua|exclui|apagar|apague|apaga|deletar|delete|deleta|remover|remova|remove|tirar|tire)\s+(?:a\s+|o\s+)?(.+?)\s+das?\s+(?:minhas\s+)?tarefas?$',
+      '^$deleteVerbs$optForMe\\s+(?:a\\s+|o\\s+)?(.+?)\\s+(?:das?\\s+(?:minhas?\\s+)?(?:lista\\s+de\\s+)?tarefas?|de\\s+minhas\\s+tarefas?)\$',
       caseSensitive: false,
     );
 
@@ -808,11 +844,62 @@ class ActionRouter {
       }
     }
 
-    if (rawQuery == null || rawQuery.isEmpty) return null;
-    final query = rawQuery.replaceFirst(RegExp(r'[?!.]+$'), '').trim();
-    if (query.isEmpty) return null;
+    if (rawQuery != null && rawQuery.isNotEmpty) {
+      final query = _stripTaskQueryNoise(rawQuery);
+      if (query.isNotEmpty) {
+        return _executeDeleteTask(query: query);
+      }
+    }
 
-    return _executeDeleteTask(query: query);
+    // 3. Generic delete command without specifying which task ("excluir tarefa", "apagar uma tarefa")
+    final genericDeleteTaskRegex = RegExp(
+      '^$deleteVerbs$optForMe\\s+(?:(?:a|uma|essa|esta|aquela|minha)\\s+)?tarefa(?:\\s+(?:por\\s+favor|pfv|agora))?[?!.]*\$',
+      caseSensitive: false,
+    );
+    if (genericDeleteTaskRegex.hasMatch(cleanedLead)) {
+      final allTasks =
+          await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+      if (allTasks.isEmpty) {
+        return const ActionRouteResult(
+          handled: true,
+          responseText: 'Você não tem nenhuma tarefa cadastrada para excluir.',
+        );
+      }
+      final candidates = allTasks.take(6).toList();
+      return ActionRouteResult(
+        handled: true,
+        responseText: 'Qual tarefa você quer excluir?',
+        quickReplies: candidates.map((t) => t.title).toList(),
+        pendingAction: PendingAction(
+          tool: 'task_disambiguation',
+          step: 'delete_task',
+          args: {
+            'candidateIds': candidates.map((t) => t.id).toList(),
+          },
+        ),
+      );
+    }
+
+    // 4. Implicit delete without the word "tarefa" ("apaga comprar pão"):
+    // only triggers when an existing task in SQLite matches!
+    final implicitDeleteRegex = RegExp(
+      '^$deleteVerbs$optForMe\\s+(?:a\\s+|o\\s+)?(.+)\$',
+      caseSensitive: false,
+    );
+    final implicitMatch = implicitDeleteRegex.firstMatch(cleanedLead);
+    if (implicitMatch != null) {
+      final candidateQuery = _stripTaskQueryNoise(implicitMatch.group(1) ?? '');
+      if (candidateQuery.isNotEmpty) {
+        final allTasks =
+            await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+        final matches = TaskMatcher.findMatches(allTasks, candidateQuery);
+        if (matches.isNotEmpty) {
+          return _executeDeleteTask(query: candidateQuery);
+        }
+      }
+    }
+
+    return null;
   }
 
   Future<ActionRouteResult?> _tryHandleUpdateTaskStatus(
@@ -1120,7 +1207,14 @@ class ActionRouter {
       resolved = matches.first;
     }
 
-    await dataStore.deleteTask(resolved.id);
+    final deleted = await dataStore.deleteTask(resolved.id);
+    if (!deleted) {
+      return ActionRouteResult(
+        handled: true,
+        responseText:
+            'Não consegui excluir a tarefa **${resolved.title}** (ela pode já ter sido removida).',
+      );
+    }
     return ActionRouteResult(
       handled: true,
       responseText:
@@ -1245,9 +1339,12 @@ class ActionRouter {
     }
     if (candidates.isEmpty) return ActionRouteResult.unhandled;
 
-    final matches = TaskMatcher.findMatches(candidates, userReply);
-    if (matches.isEmpty) return ActionRouteResult.unhandled;
-    final chosen = matches.first;
+    TaskItem? chosen = _resolveOrdinalCandidate(candidates, userReply);
+    if (chosen == null) {
+      final matches = TaskMatcher.findMatches(candidates, userReply);
+      if (matches.isEmpty) return ActionRouteResult.unhandled;
+      chosen = matches.first;
+    }
 
     switch (pending.step) {
       case 'update_task_status':
@@ -1431,10 +1528,173 @@ class ActionRouter {
     );
   }
 
+  /// Recovers a real task deletion when the local LLM claimed to have deleted
+  /// a task in plain text without emitting a `<tool>` block, preventing false
+  /// confirmations in chat.
+  Future<ActionRouteResult?> recoverTaskDeletionFromContext({
+    required String userText,
+    required String llmText,
+  }) async {
+    final allTasks =
+        await dataStore.listTasks(onlyPending: false, onlyHistory: false);
+    if (allTasks.isEmpty) {
+      return const ActionRouteResult(
+        handled: true,
+        responseText:
+            'Não encontrei nenhuma tarefa cadastrada para excluir. Nenhuma tarefa foi removida.',
+      );
+    }
+
+    final normUser = normalizePtBr(userText);
+    final normLlm = normalizePtBr(llmText);
+    final matched = <TaskItem>[];
+
+    for (final task in allTasks) {
+      final normTitle = normalizePtBr(task.title);
+      if (normTitle.isEmpty) continue;
+      final inUser = normTitle.length >= 2 && normUser.contains(normTitle);
+      final inLlm = normTitle.length >= 2 && normLlm.contains(normTitle);
+      if (inUser || inLlm) {
+        matched.add(task);
+      }
+    }
+
+    if (matched.length == 1) {
+      return _executeDeleteTask(id: matched.first.id);
+    }
+
+    final candidates = (matched.isNotEmpty ? matched : allTasks).take(6).toList();
+    return ActionRouteResult(
+      handled: true,
+      responseText: matched.length > 1
+          ? 'Encontrei mais de uma tarefa compatível. Qual delas você quer excluir?'
+          : 'Não consegui identificar exatamente qual tarefa excluir. Escolha uma abaixo:',
+      quickReplies: candidates.map((t) => t.title).toList(),
+      pendingAction: PendingAction(
+        tool: 'task_disambiguation',
+        step: 'delete_task',
+        args: {
+          'candidateIds': candidates.map((t) => t.id).toList(),
+        },
+      ),
+    );
+  }
+
+  TaskItem? _resolveOrdinalCandidate(
+    List<TaskItem> candidates,
+    String userReply,
+  ) {
+    final norm = normalizePtBr(userReply)
+        .replaceFirst(RegExp(r'^(?:a|o|op[cç][aã]o|n[uú]mero|tarefa)\s+'), '')
+        .trim();
+    if (norm == 'ultima' || norm == 'ultimo') {
+      return candidates.last;
+    }
+
+    final numMatch = RegExp(r'^#?(\d+)(?:a|o)?$').firstMatch(norm);
+    if (numMatch != null) {
+      final idx = int.tryParse(numMatch.group(1)!);
+      if (idx != null && idx >= 1 && idx <= candidates.length) {
+        return candidates[idx - 1];
+      }
+    }
+
+    const ordinals = <String, int>{
+      'primeira': 1,
+      'primeiro': 1,
+      'segunda': 2,
+      'segundo': 2,
+      'terceira': 3,
+      'terceiro': 3,
+      'quarta': 4,
+      'quarto': 4,
+      'quinta': 5,
+      'quinto': 5,
+      'sexta': 6,
+      'sexto': 6,
+    };
+    final ordIdx = ordinals[norm];
+    if (ordIdx != null && ordIdx <= candidates.length) {
+      return candidates[ordIdx - 1];
+    }
+    return null;
+  }
+
+  String? _extractRawToolJson(String llmOutput) {
+    final trimmed = llmOutput.trim();
+    final fenceMatch = RegExp(
+      r'```(?:json)?\s*(\{.*?\})\s*```',
+      caseSensitive: false,
+      dotAll: true,
+    ).firstMatch(trimmed);
+    if (fenceMatch != null) {
+      final candidate = fenceMatch.group(1)!;
+      if (candidate.contains('"name"')) return candidate;
+    }
+    if (trimmed.startsWith('{') && trimmed.endsWith('}') && trimmed.contains('"name"')) {
+      return trimmed;
+    }
+    return null;
+  }
+
+  int? _parseFlexibleInt(dynamic value) {
+    if (value is num) return value.toInt();
+    if (value is String) {
+      final cleaned = value.replaceAll('#', '').trim();
+      return int.tryParse(cleaned);
+    }
+    return null;
+  }
+
+  String? _extractTaskQueryArg(Map<String, dynamic> args) {
+    final raw = args['query'] ??
+        args['title'] ??
+        args['name'] ??
+        args['task'] ??
+        args['task_name'];
+    if (raw is String) {
+      final trimmed = raw.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+    return null;
+  }
+
+  String _stripTaskQueryNoise(String raw) {
+    var current = raw.trim();
+    for (int i = 0; i < 4; i++) {
+      final next = current
+          .replaceFirst(RegExp(r'[?!.]+$'), '')
+          .replaceFirst(
+            RegExp(
+              r',?\s*(?:por\s+favor|por\s+gentileza|pfv|pls|pra\s+mim|para\s+mim|agora|j[áa])$',
+              caseSensitive: false,
+            ),
+            '',
+          )
+          .replaceFirst(
+            RegExp(
+              r'\s+(?:da\s+minha\s+lista\s+de\s+tarefas|da\s+lista\s+de\s+tarefas|das?\s+minhas?\s+tarefas?|de\s+minhas?\s+tarefas?|das?\s+tarefas?|do\s+hist[óo]rico(?:\s+de\s+tarefas)?)$',
+              caseSensitive: false,
+            ),
+            '',
+          )
+          .trim();
+      if (next == current) break;
+      current = next;
+    }
+    if ((current.startsWith('"') && current.endsWith('"')) ||
+        (current.startsWith("'") && current.endsWith("'"))) {
+      if (current.length >= 2) {
+        current = current.substring(1, current.length - 1).trim();
+      }
+    }
+    return current;
+  }
+
   String _stripConversationalLead(String input) {
     var current = input.trim();
     final leadPattern = RegExp(
-      r'^(?:(?:oi|ol[áa]|ei|e\s+a[íi]|bom\s+dia|boa\s+tarde|boa\s+noite)[,!.\s]+)?(?:lori[,!:\s]+)?(?:por\s+favor[,!\s]+)?(?:voc[êe]\s+pode|vc\s+pode|pode|poderia|consegue|quero|preciso|gostaria\s+de|me\s+ajude\s+a|me\s+ajuda\s+a)\s+',
+      r'^(?:(?:oi|ol[áa]|ei|e\s+a[íi]|bom\s+dia|boa\s+tarde|boa\s+noite)[,!.\s]+)?(?:lori[,!:\s]+)?(?:por\s+favor[,!\s]+)?(?:(?:eu\s+)?(?:voc[êe]\s+pode|vc\s+pode|voc[êe]\s+poderia|vc\s+poderia|voc[êe]\s+consegue|vc\s+consegue|pode|poderia|consegue|quero|preciso|gostaria\s+de|me\s+ajude\s+a|me\s+ajuda\s+a)|(?:ser[áa]\s+que\s+(?:voc[êe]|vc)\s+pode|tem\s+como|d[áa]\s+pra|da\s+pra|d[áa]\s+para|da\s+para|faz\s+(?:o\s+)?favor\s+de)|me\s+(?=(?:exclui|excluir|apaga|apagar|deleta|deletar|remove|remover|tira|tirar|elimina|eliminar|descart|limp)))\s+',
       caseSensitive: false,
     );
     final greetingOnlyPattern = RegExp(
@@ -1442,7 +1702,7 @@ class ActionRouter {
       caseSensitive: false,
     );
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       final next = current
           .replaceFirst(leadPattern, '')
           .replaceFirst(greetingOnlyPattern, '')

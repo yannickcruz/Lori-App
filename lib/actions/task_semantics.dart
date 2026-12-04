@@ -251,7 +251,12 @@ abstract final class TaskMatcher {
     'aquele',
     'por',
     'favor',
+    'pfv',
+    'pls',
     'lori',
+    'lista',
+    'historico',
+    'mim',
   };
 
   /// Finds matching tasks in [tasks] ordered by relevance.
@@ -266,11 +271,18 @@ abstract final class TaskMatcher {
     bool preferArchived = false,
   }) {
     if (tasks.isEmpty) return const [];
-    final norm = normalizePtBr(rawQuery);
+    // Strip prompt-injected status brackets like "[Em Andamento]" before matching.
+    final strippedQuery = rawQuery
+        .replaceAll(RegExp(r'\[[^\]]+\]'), ' ')
+        .replaceAll('"', ' ')
+        .replaceAll("'", ' ')
+        .trim();
+    final norm = normalizePtBr(strippedQuery);
     if (norm.isEmpty) return const [];
 
-    // 1. Explicit numeric ID reference ("#2" or "tarefa 2")
-    final idMatch = RegExp(r'^(?:#|tarefa\s+#?)(\d+)$').firstMatch(norm);
+    // 1. Explicit numeric ID reference ("#2", "tarefa 2", or "#2 Comprar pão")
+    final idMatch =
+        RegExp(r'^(?:#|tarefa\s+#?)(\d+)(?:\s+.*)?$').firstMatch(norm);
     if (idMatch != null) {
       final id = int.tryParse(idMatch.group(1)!);
       if (id != null) {

@@ -640,5 +640,76 @@ void main() {
         isTrue,
       );
     });
+
+    test('Deletes tasks reliably across natural PT-BR phrasings, list suffixes, alarm-titled tasks and ordinal disambiguation', () async {
+      final conv = await db.createConversation(
+        title: 'Exclusão robusta de tarefas',
+        modelId: 'qwen3-1.7b-q4km',
+      );
+
+      await db.addTask('Comprar pão');
+      await db.addTask('Revisar relatório');
+      await db.addTask('Configurar alarme matinal');
+      await db.addTask('Pagar internet');
+      await db.addTask('Limpar mesa');
+
+      // 1. Phrase with "das minhas tarefas" (previously hijacked by _tryHandleListTasks!)
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Excluir comprar pão das minhas tarefas',
+      );
+      expect((await db.listTasks()).any((t) => t.title == 'Comprar pão'), isFalse);
+
+      // 2. Conversational lead ("Eu quero excluir a minha tarefa ..., por favor")
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Eu quero excluir a minha tarefa revisar relatório, por favor',
+      );
+      expect(
+        (await db.listTasks()).any((t) => t.title == 'Revisar relatório'),
+        isFalse,
+      );
+
+      // 3. Task containing "alarme" in its title (must delete task, NOT dismiss alarm)
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Exclui pra mim a tarefa configurar alarme matinal da minha lista de tarefas',
+      );
+      expect(launcher.dismissAlarmCalls, 0);
+      expect(
+        (await db.listTasks()).any((t) => t.title == 'Configurar alarme matinal'),
+        isFalse,
+      );
+
+      // 4. Implicit delete without the word "tarefa" when task exists in DB
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Apaga pagar internet',
+      );
+      expect(
+        (await db.listTasks()).any((t) => t.title == 'Pagar internet'),
+        isFalse,
+      );
+
+      // 5. Generic delete without target + ordinal disambiguation ("1")
+      await db.addTask('Estudar Rust');
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: 'Excluir tarefa',
+      );
+      var msgs = await db.getMessagesForConversation(conv.id);
+      expect(msgs.last.content, contains('Qual tarefa você quer excluir?'));
+      expect(msgs.last.quickReplies, containsAll(['Limpar mesa', 'Estudar Rust']));
+
+      final firstCandidateTitle = msgs.last.quickReplies.first;
+      await chatService.sendMessage(
+        conversationId: conv.id,
+        text: '1',
+      );
+      expect(
+        (await db.listTasks()).any((t) => t.title == firstCandidateTitle),
+        isFalse,
+      );
+    });
   });
 }
