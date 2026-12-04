@@ -87,10 +87,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final db = ref.read(appDatabaseProvider);
       final activeId =
           await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
-      final model = catalog.models.firstWhere(
-        (m) => m.id == activeId,
-        orElse: () => catalog.models.first,
-      );
+      final model = catalog.findById(activeId) ?? catalog.models.first;
       final installed = await db.getInstalledModel(model.id);
       final fileExists =
           installed != null && File(installed.path).existsSync();

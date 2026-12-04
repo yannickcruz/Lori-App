@@ -396,9 +396,17 @@ class ModelManager {
     int discoveredCount = 0;
     String? firstDiscoveredId;
 
-    for (final model in catalog.models) {
-      final file = File(p.join(publicDir.path, model.file));
-      if (!await file.exists()) continue;
+    // Single directory scan avoids 100+ sequential stat() calls on Android storage.
+    final diskGgufByName = <String, File>{};
+    await for (final entity in publicDir.list()) {
+      if (entity is File && entity.path.toLowerCase().endsWith('.gguf')) {
+        diskGgufByName[p.basename(entity.path).toLowerCase()] = entity;
+      }
+    }
+
+    for (final model in catalog.allDownloadableVariants) {
+      final file = diskGgufByName[model.file.toLowerCase()];
+      if (file == null) continue;
 
       final actualSize = await file.length();
       if (actualSize <= 0) continue;

@@ -204,7 +204,9 @@ class ModelDownloadController extends ChangeNotifier {
     await backend.syncFromBackground();
 
     final catalog = await catalogRepository.loadCatalog();
-    final catalogById = {for (final m in catalog.models) m.id: m};
+    final catalogById = {
+      for (final m in catalog.allDownloadableVariants) m.id: m,
+    };
 
     try {
       if (await modelManager.storageService.hasStoragePermission()) {
@@ -436,7 +438,9 @@ class ModelDownloadController extends ChangeNotifier {
     final liveIds = await backend.getLiveTaskIds();
     final tracked = await backend.getTrackedDownloads();
     final catalog = await catalogRepository.loadCatalog();
-    final catalogById = {for (final m in catalog.models) m.id: m};
+    final catalogById = {
+      for (final m in catalog.allDownloadableVariants) m.id: m,
+    };
 
     final updatedItems = Map<String, ModelDownloadItemState>.from(_state.items);
     String? activeId = _state.activeModelId;
@@ -562,7 +566,9 @@ class ModelDownloadController extends ChangeNotifier {
     if (interrupted.isEmpty) return;
 
     final catalog = await catalogRepository.loadCatalog();
-    final catalogById = {for (final m in catalog.models) m.id: m};
+    final catalogById = {
+      for (final m in catalog.allDownloadableVariants) m.id: m,
+    };
 
     CatalogModel? firstModel;
     final remainingQueue = <String>[..._state.fifoQueue];
@@ -615,7 +621,9 @@ class ModelDownloadController extends ChangeNotifier {
     if (interrupted.isEmpty) return;
 
     final catalog = await catalogRepository.loadCatalog();
-    final catalogById = {for (final m in catalog.models) m.id: m};
+    final catalogById = {
+      for (final m in catalog.allDownloadableVariants) m.id: m,
+    };
     final nextItems = Map<String, ModelDownloadItemState>.from(_state.items);
 
     for (final item in interrupted) {
@@ -849,10 +857,7 @@ class ModelDownloadController extends ChangeNotifier {
 
   Future<void> _handleStatusEvent(ModelDownloadStatusEvent event) async {
     final catalog = await catalogRepository.loadCatalog();
-    final model = catalog.models.cast<CatalogModel?>().firstWhere(
-          (m) => m?.id == event.modelId,
-          orElse: () => null,
-        );
+    final model = catalog.findById(event.modelId);
     final existing = _state.items[event.modelId];
 
     switch (event.state) {
@@ -1064,10 +1069,7 @@ class ModelDownloadController extends ChangeNotifier {
         _updateState(fifoQueue: nextQueue, items: nextItems);
 
         final catalog = await catalogRepository.loadCatalog();
-        final nextModel = catalog.models.cast<CatalogModel?>().firstWhere(
-              (m) => m?.id == nextId,
-              orElse: () => null,
-            );
+        final nextModel = catalog.findById(nextId);
         if (nextModel == null) {
           nextItems.remove(nextId);
           _updateState(items: nextItems);

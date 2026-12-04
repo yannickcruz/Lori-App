@@ -57,6 +57,23 @@ class CatalogRepository {
           messagePt: 'Repositório ou arquivo .gguf inválido para ${model.id}',
         );
       }
+
+      if (model.quantizations.isNotEmpty) {
+        for (final q in model.quantizations) {
+          if (q.id != model.id && !seenIds.add(q.id)) {
+            throw LoriException(
+              code: 'DUPLICATE_MODEL_ID',
+              messagePt: 'ID de quantização duplicado no catálogo: ${q.id}',
+            );
+          }
+          if (q.bits < 2 || q.bits > 8 || !q.file.endsWith('.gguf') || q.minRamMb <= 0) {
+            throw LoriException(
+              code: 'INVALID_QUANTIZATION',
+              messagePt: 'Quantização inválida ${q.id} em ${model.id}',
+            );
+          }
+        }
+      }
     }
 
     return catalog;

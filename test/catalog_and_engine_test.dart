@@ -32,7 +32,26 @@ void main() {
       for (final m in catalog.models) {
         expect(m.minRamMb, greaterThan(0));
         expect(m.file.endsWith('.gguf'), isTrue);
+        expect(m.family, isNotEmpty);
+        expect(m.paramsBillions, greaterThan(0));
+        expect(m.quantizations, isNotEmpty);
+        expect(
+          m.quantizations.any((q) => q.bits == 8),
+          isTrue,
+          reason: '${m.id} should include an 8-bit quantization',
+        );
+        expect(
+          m.quantizations.any((q) => q.bits <= 3),
+          isTrue,
+          reason: '${m.id} should include low-bit (2-3 bit) quantizations',
+        );
+        for (final q in m.quantizations) {
+          expect(q.bits, inInclusiveRange(2, 8));
+          expect(q.file.toLowerCase().contains('mmproj'), isFalse);
+        }
       }
+      expect(catalog.allDownloadableVariants.length, greaterThanOrEqualTo(100));
+      expect(catalog.findById('qwen3.5-0.8b-q80'), isNotNull);
     });
 
     test('DeviceCapabilityService disables models above device RAM and warns on 4 GB', () async {
