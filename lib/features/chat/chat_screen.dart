@@ -110,7 +110,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       setState(() {
         _conversationId = conv.id;
         _messages = msgs;
+        _isNearBottom = true;
       });
+      _scrollToBottom(force: true, animated: false);
       await _refreshModelStateAndPreload();
     } catch (_) {}
   }
@@ -159,14 +161,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
-  void _scrollToBottom() {
+  bool _isNearBottom = true;
+
+  void _scrollToBottom({bool force = true, bool animated = true}) {
+    if (!force && !_isNearBottom) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (!_scrollController.hasClients) return;
+      if (animated) {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
+          0.0,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
+      } else {
+        _scrollController.jumpTo(0.0);
+      }
+      if (!_isNearBottom && mounted) {
+        setState(() => _isNearBottom = true);
       }
     });
   }
@@ -290,7 +301,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             setState(() {
                               _conversationId = item.id;
                               _messages = msgs;
+                              _isNearBottom = true;
                             });
+                            _scrollToBottom(force: true, animated: false);
                           },
                         );
                       },
@@ -516,39 +529,85 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ? (_hasModelInstalled
                     ? _buildEmptyChatState()
                     : _buildNoModelCta())
-                : ListView.separated(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: LoriTokens.screenPaddingH,
-                      vertical: 16,
-                    ),
-                    itemCount: _messages.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) {
-                      final msg = _messages[index];
-                      final timeStr = DateFormat('HH:mm').format(msg.createdAt);
-                      return MessageBubble(
-                        content: msg.content,
-                        timeLabel: timeStr,
-                        isUser: msg.role == MessageRole.user,
-                        isRead: msg.status == MessageStatus.done,
-                        isTyping: _chatStatus == ChatStatus.generating &&
-                            index == _messages.length - 1 &&
-                            msg.role == MessageRole.assistant,
-                        quickReplies: msg.quickReplies,
-                        onQuickReplyTap: (reply) =>
-                            _handleSendText(reply, isQuickReply: true),
-                        onLongPress: () {
-                          Clipboard.setData(ClipboardData(text: msg.content));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Mensagem copiada!'),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
+                : Stack(
+                    children: [
+                      NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.depth != 0) return false;
+                          if (notification is ScrollUpdateNotification ||
+                              notification is ScrollEndNotification) {
+                            final nearBottom =
+                                notification.metrics.pixels <= 120.0;
+                            if (nearBottom != _isNearBottom && mounted) {
+                              setState(() => _isNearBottom = nearBottom);
+                            }
+                          }
+                          return false;
                         },
-                      );
-                    },
+                        child: ListView.separated(
+                          controller: _scrollController,
+                          reverse: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LoriTokens.screenPaddingH,
+                            vertical: 16,
+                          ),
+                          itemCount: _messages.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 14),
+                          itemBuilder: (context, index) {
+                            final realIndex = _messages.length - 1 - index;
+                            final msg = _messages[realIndex];
+                            final timeStr =
+                                DateFormat('HH:mm').format(msg.createdAt);
+                            return MessageBubble(
+                              content: msg.content,
+                              timeLabel: timeStr,
+                              isUser: msg.role == MessageRole.user,
+                              isRead: msg.status == MessageStatus.done,
+                              isTyping: _chatStatus == ChatStatus.generating &&
+                                  realIndex == _messages.length - 1 &&
+                                  msg.role == MessageRole.assistant,
+                              quickReplies: msg.quickReplies,
+                              onQuickReplyTap: (reply) =>
+                                  _handleSendText(reply, isQuickReply: true),
+                              onLongPress: () {
+                                Clipboard.setData(
+                                  ClipboardData(text: msg.content),
+                                );
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Mensagem copiada!'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                      if (!_isNearBottom)
+                        Positioned(
+                          right: 16,
+                          bottom: 12,
+                          child: Material(
+                            color: LoriTokens.surfaceInputInner,
+                            shape: const CircleBorder(
+                              side: BorderSide(color: LoriTokens.borderAccent),
+                            ),
+                            elevation: 4,
+                            child: IconButton(
+                              key: const Key('chat_scroll_to_bottom_button'),
+                              tooltip: 'Ir para o fim da conversa',
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: LoriTokens.accent,
+                              ),
+                              onPressed: () =>
+                                  _scrollToBottom(force: true, animated: true),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
           ),
 

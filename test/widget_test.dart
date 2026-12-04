@@ -17,6 +17,7 @@ import 'package:lori/data/storage/model_storage_service.dart';
 import 'package:lori/domain/model_download_controller.dart';
 import 'package:lori/domain/model_manager.dart';
 import 'package:lori/domain/models/catalog_model.dart';
+import 'package:lori/domain/models/chat_models.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
@@ -673,6 +674,99 @@ void main() {
       await tester.tap(expandFinder);
       await tester.pumpAndSettle();
       expect(find.textContaining('Q2_K'), findsNothing);
+    });
+
+    testWidgets(
+      'ChatScreen opens anchored at the latest message and shows scroll-to-bottom button when scrolled up',
+      (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      late Directory tempDir;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('lori_chat_reverse_');
+        final conv = await db.ensureInitialConversation();
+        for (int i = 1; i <= 30; i++) {
+          final padded = i.toString().padLeft(2, '0');
+          await db.insertMessage(
+            conversationId: conv.id,
+            role: i.isOdd ? MessageRole.user : MessageRole.assistant,
+            content: 'Msg #$padded',
+            status: i.isOdd ? MessageStatus.sent : MessageStatus.done,
+          );
+        }
+      });
+      addTearDown(() async {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      final catalogRepo = CatalogRepository(
+        bundle: _FileCatalogBundle(File('assets/catalog.json').readAsStringSync()),
+      );
+      final storage = ModelStorageService(
+        publicDirResolver: () async => tempDir,
+        legacyDirResolver: () async => tempDir,
+        hasPermissionOverride: () async => true,
+      );
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            llmEngineProvider.overrideWithValue(FakeEngine()),
+            catalogRepositoryProvider.overrideWithValue(catalogRepo),
+            modelStorageServiceProvider.overrideWithValue(storage),
+            deviceCapabilityServiceProvider.overrideWithValue(
+              const DeviceCapabilityService(
+                overrideSpecs: DeviceSpecs(
+                  totalRamMb: 8192,
+                  freeDiskBytes: 20 * 1024 * 1024 * 1024,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: const ChatScreen(),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 20 && find.text('Msg #30').evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Opens directly at bottom: latest message visible, oldest off-screen
+      expect(find.text('Msg #30'), findsOneWidget);
+      expect(find.text('Msg #01'), findsNothing);
+      expect(find.byKey(const Key('chat_scroll_to_bottom_button')), findsNothing);
+
+      // Drag down (pull toward older messages in reverse ListView)
+      await tester.drag(find.byType(ListView), const Offset(0, 700));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('chat_scroll_to_bottom_button')),
+        findsOneWidget,
+      );
+
+      // Tap floating button to return to bottom
+      await tester.tap(find.byKey(const Key('chat_scroll_to_bottom_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Msg #30'), findsOneWidget);
+      expect(find.byKey(const Key('chat_scroll_to_bottom_button')), findsNothing);
     });
   });
 }
