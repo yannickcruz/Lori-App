@@ -78,12 +78,28 @@ class _LoriAppState extends ConsumerState<LoriApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() async {
+      try {
+        await ref.read(modelDownloadControllerProvider).initialize();
+      } catch (_) {}
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      Future.microtask(() async {
+        try {
+          await ref.read(modelDownloadControllerProvider).syncWithBackend();
+        } catch (_) {}
+      });
+    }
   }
 
   @override

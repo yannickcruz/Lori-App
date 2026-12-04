@@ -103,6 +103,7 @@ class ModelCatalog {
 }
 
 enum InstalledModelStatus {
+  queued,
   downloading,
   paused,
   ready,

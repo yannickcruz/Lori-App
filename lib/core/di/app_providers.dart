@@ -6,10 +6,13 @@ import '../../actions/tools/lori_tools.dart';
 import '../../data/catalog/catalog_repository.dart';
 import '../../data/catalog/device_capability_service.dart';
 import '../../data/db/app_database.dart';
+import '../../data/downloads/background_model_download_backend.dart';
+import '../../data/downloads/model_download_backend.dart';
 import '../../data/hf/hf_client.dart';
 import '../../data/prefs/token_store.dart';
 import '../../data/storage/model_storage_service.dart';
 import '../../domain/chat_service.dart';
+import '../../domain/model_download_controller.dart';
 import '../../domain/model_manager.dart';
 import '../../domain/models/catalog_model.dart';
 import '../../domain/timer_service.dart';
@@ -55,6 +58,24 @@ final modelManagerProvider = Provider<ModelManager>((ref) {
     capabilityService: ref.watch(deviceCapabilityServiceProvider),
     storageService: ref.watch(modelStorageServiceProvider),
   );
+});
+
+final modelDownloadBackendProvider = Provider<ModelDownloadBackend>((ref) {
+  final backend = BackgroundModelDownloadBackend();
+  ref.onDispose(backend.dispose);
+  return backend;
+});
+
+final modelDownloadControllerProvider = Provider<ModelDownloadController>((ref) {
+  final controller = ModelDownloadController(
+    db: ref.watch(appDatabaseProvider),
+    backend: ref.watch(modelDownloadBackendProvider),
+    modelManager: ref.watch(modelManagerProvider),
+    catalogRepository: ref.watch(catalogRepositoryProvider),
+    hfClient: ref.watch(hfClientProvider),
+  );
+  ref.onDispose(controller.dispose);
+  return controller;
 });
 
 final llmEngineProvider = Provider<LlmEngine>((ref) {

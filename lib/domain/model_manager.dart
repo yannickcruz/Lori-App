@@ -40,6 +40,124 @@ class ModelManager {
     return storageService.resolveWritableModelsDirectory();
   }
 
+  /// Validates disk space and Hugging Face token preconditions before
+  /// starting or queuing a model download.
+  Future<({String? bearerToken, Directory modelsDir})>
+      validateDownloadPreconditions(CatalogModel model) async {
+    final specs = await capabilityService.getDeviceSpecs();
+    final requiredBytes = (model.sizeBytes * 1.1).round();
+    if (model.sizeBytes > 0 && specs.freeDiskBytes < requiredBytes) {
+      throw const LoriException(
+        code: 'DISK_FULL',
+        messagePt:
+            'Espaço livre insuficiente no aparelho. Libere espaço (+10% acima do tamanho do modelo) e tente novamente.',
+      );
+    }
+
+    final token = await tokenStore.getHfToken();
+    if (model.gated && (token == null || token.trim().isEmpty)) {
+      throw const LoriException(
+        code: 'HF_TOKEN_MISSING',
+        messagePt:
+            'Este modelo exige licença no Hugging Face. Adicione seu token HF em Configurações.',
+      );
+    }
+
+    final dir = await _getModelsDir();
+    return (bearerToken: token, modelsDir: dir);
+  }
+
+  /// Resolves final `.gguf`, partial `.gguf.part` and `.tmp` directory paths
+  /// for [model] inside `Lori/models`.
+  Future<({Directory dir, File finalFile, File partFile, Directory tempDir})>
+      resolveDownloadPaths(CatalogModel model) async {
+    final dir = await _getModelsDir();
+    final finalFile = File(p.join(dir.path, model.file));
+    final partFile = File(p.join(dir.path, '${model.file}.part'));
+    final tempDir = Directory(p.join(dir.path, '.tmp'));
+    return (dir: dir, finalFile: finalFile, partFile: partFile, tempDir: tempDir);
+  }
+
+  /// Verifies size + SHA-256 of [partFile], promotes it to [finalFile],
+  /// persists [InstalledModelStatus.ready] in SQLite and sets active model if
+  /// none is currently usable.
+  Future<InstalledModelRecord> finalizeDownloadedPartFile({
+    required CatalogModel model,
+    required File partFile,
+    required File finalFile,
+    int? expectedSize,
+    String? expectedSha256,
+  }) async {
+    if (!await partFile.exists()) {
+      throw const LoriException(
+        code: 'PART_FILE_MISSING',
+        messagePt: 'O arquivo baixado não foi encontrado para finalização.',
+      );
+    }
+
+    final actualSize = await partFile.length();
+    final sizeTarget = (expectedSize != null && expectedSize > 0)
+        ? expectedSize
+        : model.sizeBytes;
+    if (sizeTarget > 0 && actualSize != sizeTarget) {
+      await db.upsertInstalledModel(
+        InstalledModelRecord(
+          id: model.id,
+          path: finalFile.path,
+          sizeBytes: sizeTarget,
+          status: InstalledModelStatus.failed,
+          downloadedBytes: actualSize,
+          downloadedAt: DateTime.now(),
+        ),
+      );
+      throw const LoriException(
+        code: 'CORRUPTED_FILE_SIZE',
+        messagePt:
+            'O tamanho do arquivo baixado não confere com o esperado.',
+      );
+    }
+
+    final shaTarget = expectedSha256 ?? model.sha256;
+    if (shaTarget != null && shaTarget.isNotEmpty) {
+      final actualSha = await HfClient.computeFileSha256(partFile);
+      if (actualSha.toLowerCase() != shaTarget.toLowerCase()) {
+        await partFile.delete();
+        throw const LoriException(
+          code: 'CORRUPTED_SHA256',
+          messagePt:
+              'Falha na verificação de integridade (SHA-256). O arquivo corrompido foi removido.',
+        );
+      }
+    }
+
+    if (await finalFile.exists()) {
+      await finalFile.delete();
+    }
+    await partFile.rename(finalFile.path);
+
+    final readyRecord = InstalledModelRecord(
+      id: model.id,
+      path: finalFile.path,
+      sizeBytes: actualSize,
+      status: InstalledModelStatus.ready,
+      downloadedBytes: actualSize,
+      downloadedAt: DateTime.now(),
+    );
+    await db.upsertInstalledModel(readyRecord);
+
+    final activeId = await db.getSetting('active_model_id');
+    final activeRec =
+        activeId != null ? await db.getInstalledModel(activeId) : null;
+    final hasValidActive = activeRec != null &&
+        activeRec.status == InstalledModelStatus.ready &&
+        await File(activeRec.path).exists();
+    if (!hasValidActive) {
+      await setActiveModelId(model.id);
+    }
+
+    return readyRecord;
+  }
+
   Future<InstalledModelRecord> downloadModel(
     CatalogModel model, {
     void Function(int downloaded, int total)? onProgress,
