@@ -326,8 +326,8 @@ class _LoriHeroBanner extends StatelessWidget {
         );
         final gap = (contentMaxWidth * 0.035).clamp(10.0, 20.0);
         final haloDiameter = math.min(mascotBoxWidth * 0.94, maxHeight * 0.92);
-        final wordmarkMaxHeight = (maxHeight * 0.30).clamp(34.0, 66.0);
-        final verticalGap = (maxHeight * 0.04).clamp(4.0, 10.0);
+        final wordmarkMaxHeight = (maxHeight * 0.28).clamp(34.0, 62.0);
+        final verticalGap = (maxHeight * 0.045).clamp(5.0, 10.0);
         final sloganFontSize = (contentMaxWidth * 0.038).clamp(11.5, 16.0);
 
         return Align(
@@ -392,6 +392,7 @@ class _LoriHeroBanner extends StatelessWidget {
                             key: const Key('lori_hero_wordmark'),
                             fit: BoxFit.contain,
                             alignment: Alignment.centerLeft,
+                            filterQuality: FilterQuality.medium,
                             errorBuilder: (_, _, _) => const FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,

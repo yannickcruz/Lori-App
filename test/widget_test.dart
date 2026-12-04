@@ -278,6 +278,9 @@ void main() {
 
         expect(mascotRect.right, lessThanOrEqualTo(wordmarkRect.left));
         expect(mascotRect.right, lessThanOrEqualTo(sloganRect.left));
+        expect(wordmarkRect.height, greaterThan(0));
+        expect(wordmarkRect.height, lessThanOrEqualTo(62.1));
+        expect((wordmarkRect.left - sloganRect.left).abs(), lessThanOrEqualTo(2.0));
       }
     });
 
