@@ -91,4 +91,72 @@ class DeviceCapabilityService {
           : null,
     );
   }
+
+  /// Deterministically picks the single best base model for this device's RAM
+  /// and available disk space.
+  CatalogModel selectBestModel(
+    List<CatalogModel> baseModels,
+    DeviceSpecs specs,
+  ) {
+    assert(baseModels.isNotEmpty, 'baseModels cannot be empty');
+    final compatible = baseModels
+        .where((m) => evaluate(m, specs).isCompatible)
+        .toList();
+
+    if (compatible.isEmpty) {
+      final sorted = List<CatalogModel>.from(baseModels)
+        ..sort((a, b) {
+          final ramCmp = a.minRamMb.compareTo(b.minRamMb);
+          return ramCmp != 0 ? ramCmp : a.sizeBytes.compareTo(b.sizeBytes);
+        });
+      return sorted.first;
+    }
+
+    CatalogModel? pickByIds(List<String> preferredIds) {
+      for (final id in preferredIds) {
+        for (final m in compatible) {
+          if (m.id == id) return m;
+        }
+      }
+      return null;
+    }
+
+    if (specs.totalRamMb >= 5500) {
+      final picked = pickByIds([
+        'qwen3.5-2b-q4km',
+        'qwen3-1.7b-q4km',
+        'qwen2.5-1.5b-instruct-q4km',
+        'llama-3.2-1b-instruct-q4km',
+        'qwen3.5-0.8b-q4km',
+        'qwen3-0.6b-q4km',
+      ]);
+      if (picked != null) return picked;
+    } else if (specs.totalRamMb >= 4200) {
+      final picked = pickByIds([
+        'qwen3-1.7b-q4km',
+        'qwen3.5-0.8b-q4km',
+        'qwen2.5-1.5b-instruct-q4km',
+        'llama-3.2-1b-instruct-q4km',
+        'qwen3-0.6b-q4km',
+      ]);
+      if (picked != null) return picked;
+    } else {
+      final picked = pickByIds([
+        'qwen3.5-0.8b-q4km',
+        'qwen3-0.6b-q4km',
+        'llama-3.2-1b-instruct-q4km',
+        'qwen2.5-1.5b-instruct-q4km',
+        'qwen3-1.7b-q4km',
+      ]);
+      if (picked != null) return picked;
+    }
+
+    compatible.sort((a, b) {
+      final orderCmp = a.familyOrder.compareTo(b.familyOrder);
+      return orderCmp != 0
+          ? orderCmp
+          : b.paramsBillions.compareTo(a.paramsBillions);
+    });
+    return compatible.first;
+  }
 }
