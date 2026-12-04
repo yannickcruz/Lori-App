@@ -346,6 +346,25 @@ void main() {
       }
 
       expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byKey(const Key('models_search_field')), findsOneWidget);
+      expect(find.byKey(const Key('models_sort_button')), findsOneWidget);
+      expect(find.byKey(const Key('models_advanced_mode_button')), findsOneWidget);
+      expect(find.text('MELHOR MODELO PARA SEU APARELHO'), findsOneWidget);
+      expect(find.text('QWEN 3.5'), findsOneWidget);
+
+      final listScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('PASTA DOS MODELOS'),
+        300,
+        scrollable: listScrollable,
+      );
+      await tester.pump();
+
       expect(find.text('PASTA DOS MODELOS'), findsOneWidget);
       expect(find.text(ModelStorageService.displayPathPt), findsOneWidget);
       expect(find.text('Verificar pasta'), findsOneWidget);
@@ -455,10 +474,30 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
 
+      expect(find.text('FILA DE DOWNLOADS (FIFO)'), findsOneWidget);
+
+      final listScrollable1 = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Na fila (#1)'),
+        250,
+        scrollable: listScrollable1,
+      );
+      await tester.pump();
+      expect(find.text('Na fila (#1)'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byType(LinearProgressIndicator),
+        250,
+        scrollable: listScrollable1,
+      );
+      await tester.pump();
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(find.textContaining('47%'), findsWidgets);
-      expect(find.text('FILA DE DOWNLOADS (FIFO)'), findsOneWidget);
-      expect(find.text('Na fila (#1)'), findsOneWidget);
 
       // 2. Navigate away to HomeScreen -> progress bar persists on HomeScreen!
       await tester.pumpWidget(buildApp(const HomeScreen(key: ValueKey('h1'))));
@@ -479,8 +518,161 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 50));
       }
+      final listScrollable2 = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byType(LinearProgressIndicator),
+        250,
+        scrollable: listScrollable2,
+      );
+      await tester.pump();
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(find.textContaining('47%'), findsWidgets);
+    });
+
+    testWidgets(
+      'ModelsScreen search, sort and Advanced Mode 2-8 bit quantizations',
+      (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      late Directory tempDir;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('lori_models_v3_');
+      });
+      addTearDown(() async {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      final backend = FakeModelDownloadBackend();
+      addTearDown(backend.dispose);
+
+      final catalogRepo = CatalogRepository(
+        bundle: _FileCatalogBundle(File('assets/catalog.json').readAsStringSync()),
+      );
+      final storage = ModelStorageService(
+        publicDirResolver: () async => tempDir,
+        legacyDirResolver: () async => tempDir,
+        hasPermissionOverride: () async => true,
+      );
+      const capability = DeviceCapabilityService(
+        overrideSpecs: DeviceSpecs(
+          totalRamMb: 8192,
+          freeDiskBytes: 20 * 1024 * 1024 * 1024,
+        ),
+      );
+      final manager = ModelManager(
+        db: db,
+        hfClient: HfClient(),
+        tokenStore: TokenStore(useMemoryOnly: true),
+        capabilityService: capability,
+        storageService: storage,
+        modelsDirectoryResolver: () async => tempDir,
+      );
+      final dlController = ModelDownloadController(
+        db: db,
+        backend: backend,
+        modelManager: manager,
+        catalogRepository: catalogRepo,
+      );
+      addTearDown(dlController.dispose);
+
+      await tester.runAsync(() async {
+        await dlController.initialize();
+      });
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            llmEngineProvider.overrideWithValue(FakeEngine()),
+            catalogRepositoryProvider.overrideWithValue(catalogRepo),
+            modelStorageServiceProvider.overrideWithValue(storage),
+            deviceCapabilityServiceProvider.overrideWithValue(capability),
+            modelDownloadControllerProvider.overrideWithValue(dlController),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: const ModelsScreen(),
+          ),
+        ),
+      );
+
+      for (int i = 0;
+          i < 30 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+          i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // 1. Search filters visible families
+      await tester.enterText(
+        find.byKey(const Key('models_search_field')),
+        'Qwen 3.5',
+      );
+      await tester.pump();
+      expect(find.text('QWEN 3.5'), findsOneWidget);
+      expect(find.text('QWEN 3'), findsNothing);
+      expect(find.text('LLAMA 3.2'), findsNothing);
+
+      // Clear search
+      await tester.enterText(find.byKey(const Key('models_search_field')), '');
+      await tester.pump();
+
+      // 2. Sort menu opens and changes sort mode
+      await tester.tap(find.byKey(const Key('models_sort_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Parâmetros').last);
+      await tester.pumpAndSettle();
+
+      // 3. Toggle Modo Avançado auto-expands the Best Model card and reveals 2-8 bit drawers
+      expect(
+        find.textContaining('Quantizações (8 a 2 bits)'),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const Key('models_advanced_mode_button')));
+      await tester.pump();
+
+      expect(
+        find.textContaining('Quantizações (8 a 2 bits)'),
+        findsWidgets,
+      );
+      expect(find.textContaining('Q8_0'), findsWidgets);
+      expect(find.text('2 bits'), findsWidgets);
+      expect(find.text('8 bits'), findsWidgets);
+
+      // Filter to 2 bits inside the expanded Best Model drawer
+      final bit2Finder = find.text('2 bits').first;
+      await tester.ensureVisible(bit2Finder);
+      await tester.pumpAndSettle();
+      await tester.tap(bit2Finder);
+      await tester.pump();
+      expect(find.textContaining('Q8_0'), findsNothing);
+      expect(find.textContaining('Q2_K'), findsWidgets);
+
+      // Collapse drawer on tap
+      final expandFinder =
+          find.byKey(const Key('expand_quants_qwen3.5-2b-q4km')).first;
+      await tester.ensureVisible(expandFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(expandFinder);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Q2_K'), findsNothing);
     });
   });
 }

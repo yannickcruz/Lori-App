@@ -10,11 +10,14 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../data/catalog/device_capability_service.dart';
 import '../../data/storage/model_storage_service.dart';
+import '../../domain/model_catalog_organizer.dart';
 import '../../domain/model_download_controller.dart';
 import '../../domain/models/catalog_model.dart';
 import '../shared_widgets/lori_card.dart';
 import '../shared_widgets/lori_scaffold.dart';
 import '../shared_widgets/shared_components.dart';
+import 'widgets/model_variant_card.dart';
+import 'widgets/models_header_controls.dart';
 
 class ModelsScreen extends ConsumerStatefulWidget {
   const ModelsScreen({super.key});
@@ -24,6 +27,10 @@ class ModelsScreen extends ConsumerStatefulWidget {
 }
 
 class _ModelsScreenState extends ConsumerState<ModelsScreen> {
+  static const String _advancedModeSettingKey = 'models_advanced_mode';
+
+  final TextEditingController _searchController = TextEditingController();
+
   ModelCatalog? _catalog;
   DeviceSpecs? _specs;
   Map<String, InstalledModelRecord> _installed = {};
@@ -31,6 +38,12 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   String _activeModelId = 'qwen3-1.7b-q4km';
   int _lastCompletedVersion = 0;
   bool _askedNotificationThisSession = false;
+
+  String _searchQuery = '';
+  ModelSortOption _sortOption = ModelSortOption.version;
+  bool _sortAscending = true;
+  bool _advancedMode = false;
+
   late final ModelDownloadController _downloadController;
 
   @override
@@ -45,6 +58,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   @override
   void dispose() {
     _downloadController.removeListener(_onDownloadStateChanged);
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -74,6 +88,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     final installedList = await db.listInstalledModels();
     final activeId =
         await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+    final advRaw = await db.getSetting(_advancedModeSettingKey);
     final existingIds = <String>{};
     for (final rec in installedList) {
       if (rec.status == InstalledModelStatus.ready &&
@@ -89,7 +104,15 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
       _installed = {for (final m in installedList) m.id: m};
       _existingModelIds = existingIds;
       _activeModelId = activeId;
+      _advancedMode = advRaw == 'true';
     });
+  }
+
+  Future<void> _toggleAdvancedMode(bool enabled) async {
+    setState(() => _advancedMode = enabled);
+    await ref
+        .read(appDatabaseProvider)
+        .setSetting(_advancedModeSettingKey, enabled ? 'true' : 'false');
   }
 
   Future<bool> _ensureStoragePermissionWithDialog() async {
@@ -291,53 +314,216 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
       appBar: AppBar(
         leading: const BackButton(color: LoriTokens.accent),
         title: const SectionTitle('MODELOS LOCAIS (GGUF)'),
+        actions: [
+          IconButton(
+            tooltip: 'Verificar pasta Lori/models',
+            icon: const Icon(
+              Icons.folder_open_rounded,
+              color: LoriTokens.accent,
+            ),
+            onPressed: _rescanModelsFolder,
+          ),
+        ],
       ),
       body: _catalog == null
           ? const Center(
               child: CircularProgressIndicator(color: LoriTokens.accent),
             )
-          : ListenableBuilder(
-              listenable: _downloadController,
-              builder: (context, _) {
-                final dlState = _downloadController.state;
-                return ListView(
-                  padding: const EdgeInsets.all(LoriTokens.screenPaddingH),
-                  children: [
-                    if (dlState.interruptedItems.isNotEmpty) ...[
-                      _buildInterruptedBanner(dlState),
-                      const SizedBox(height: 12),
-                    ],
-                    if (dlState.fifoQueue.isNotEmpty) ...[
-                      _buildQueueSummaryCard(dlState),
-                      const SizedBox(height: 12),
-                    ],
-                    _buildStorageFolderCard(),
-                    const SizedBox(height: 12),
-                    if (_specs != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Text(
-                          'RAM detectada: ${_specs!.totalRamMb} MB • Catálogo v${_catalog!.schemaVersion}',
-                          style: LoriTypography.ctaSubtitle,
-                        ),
-                      ),
-                    for (final model in _catalog!.models) ...[
-                      _buildModelCard(
-                        model: model,
-                        compat: _specs != null
-                            ? capService.evaluate(model, _specs!)
-                            : const ModelCompatibility(
-                                isCompatible: true,
-                                isRecommended: false,
-                              ),
-                        dlState: dlState,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                  ],
-                );
-              },
+          : Column(
+              children: [
+                ModelsHeaderControls(
+                  searchController: _searchController,
+                  searchQuery: _searchQuery,
+                  onSearchChanged: (value) =>
+                      setState(() => _searchQuery = value),
+                  onClearSearch: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                  sortOption: _sortOption,
+                  onSortChanged: (opt) => setState(() => _sortOption = opt),
+                  ascending: _sortAscending,
+                  onToggleDirection: () =>
+                      setState(() => _sortAscending = !_sortAscending),
+                  advancedMode: _advancedMode,
+                  onToggleAdvancedMode: _toggleAdvancedMode,
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: _downloadController,
+                    builder: (context, _) {
+                      final dlState = _downloadController.state;
+                      final groups = ModelCatalogOrganizer.organize(
+                        baseModels: _catalog!.models,
+                        searchQuery: _searchQuery,
+                        sortOption: _sortOption,
+                        ascending: _sortAscending,
+                        advancedMode: _advancedMode,
+                      );
+                      final showBestModel =
+                          _searchQuery.trim().isEmpty && _specs != null;
+                      final bestModel = showBestModel
+                          ? capService.selectBestModel(_catalog!.models, _specs!)
+                          : null;
+
+                      return ListView(
+                        padding: const EdgeInsets.all(LoriTokens.screenPaddingH),
+                        children: [
+                          if (dlState.interruptedItems.isNotEmpty) ...[
+                            _buildInterruptedBanner(dlState),
+                            const SizedBox(height: 12),
+                          ],
+                          if (dlState.fifoQueue.isNotEmpty) ...[
+                            _buildQueueSummaryCard(dlState),
+                            const SizedBox(height: 12),
+                          ],
+                          if (bestModel != null) ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Expanded(
+                                  child: SectionTitle(
+                                    'MELHOR MODELO PARA SEU APARELHO',
+                                  ),
+                                ),
+                                Text(
+                                  'RAM: ${_specs!.totalRamMb} MB',
+                                  style: LoriTypography.messageTime.copyWith(
+                                    color: LoriTokens.accentSoft,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ModelVariantCard(
+                              key: Key('best_model_${bestModel.id}'),
+                              model: bestModel,
+                              specs: _specs,
+                              capabilityService: capService,
+                              installedById: _installed,
+                              existingModelIds: _existingModelIds,
+                              activeModelId: _activeModelId,
+                              downloadState: dlState,
+                              advancedMode: _advancedMode,
+                              isBestForDevice: true,
+                              searchQuery: _searchQuery,
+                              onEnqueue: _enqueueModelDownload,
+                              onPause: _downloadController.pauseDownload,
+                              onResume: _resumeSingleModel,
+                              onRemoveFromQueue:
+                                  _downloadController.removeFromQueue,
+                              onActivate: _activateModel,
+                              onDelete: _deleteModel,
+                              formatBytes: _formatBytes,
+                            ),
+                            const SizedBox(height: 20),
+                          ],
+                          if (groups.isEmpty)
+                            _buildEmptySearchState()
+                          else
+                            for (final group in groups) ...[
+                              _buildFamilyHeader(group),
+                              const SizedBox(height: 8),
+                              for (final model in group.models) ...[
+                                ModelVariantCard(
+                                  key: Key('variant_${model.id}'),
+                                  model: model,
+                                  specs: _specs,
+                                  capabilityService: capService,
+                                  installedById: _installed,
+                                  existingModelIds: _existingModelIds,
+                                  activeModelId: _activeModelId,
+                                  downloadState: dlState,
+                                  advancedMode: _advancedMode,
+                                  searchQuery: _searchQuery,
+                                  onEnqueue: _enqueueModelDownload,
+                                  onPause: _downloadController.pauseDownload,
+                                  onResume: _resumeSingleModel,
+                                  onRemoveFromQueue:
+                                      _downloadController.removeFromQueue,
+                                  onActivate: _activateModel,
+                                  onDelete: _deleteModel,
+                                  formatBytes: _formatBytes,
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              const SizedBox(height: 8),
+                            ],
+                          const SizedBox(height: 4),
+                          _buildStorageFolderCard(),
+                          const SizedBox(height: 16),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
+    );
+  }
+
+  Widget _buildFamilyHeader(ModelFamilyGroup group) {
+    final countLabel = group.models.length == 1
+        ? '1 versão'
+        : '${group.models.length} versões';
+    return Row(
+      children: [
+        SectionTitle(group.familyName.toUpperCase()),
+        const SizedBox(width: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: LoriTokens.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: LoriTokens.borderSubtle),
+          ),
+          child: Text(
+            countLabel,
+            style: LoriTypography.messageTime.copyWith(
+              color: LoriTokens.accentSoft,
+              fontSize: 11,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Expanded(
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: LoriTokens.borderSubtle,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptySearchState() {
+    return LoriCard(
+      borderColor: LoriTokens.borderSubtle,
+      child: Column(
+        children: [
+          const Icon(
+            Icons.search_off_rounded,
+            color: LoriTokens.textHint,
+            size: 36,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Nenhum modelo encontrado para "$_searchQuery".',
+            style: LoriTypography.ctaSubtitle,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 10),
+          NeonOutlinedButton(
+            label: 'Limpar pesquisa',
+            onPressed: () {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -513,333 +699,5 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     );
   }
 
-  Widget _buildModelCard({
-    required CatalogModel model,
-    required ModelCompatibility compat,
-    required ModelDownloadQueueState dlState,
-  }) {
-    final installed = _installed[model.id];
-    final isReady = installed?.status == InstalledModelStatus.ready &&
-        _existingModelIds.contains(model.id);
-    final isActive = isReady && model.id == _activeModelId;
-    final dlItem = dlState.itemFor(model.id);
-    final isEmulatorFriendly = model.id == 'qwen3-0.6b-q4km';
-    final anotherDownloadRunning =
-        dlState.activeModelId != null && dlState.activeModelId != model.id;
-
-    return LoriCard(
-      enableGlow: isActive,
-      borderColor: isActive ? LoriTokens.accent : LoriTokens.borderAccent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.memory_rounded,
-                color: LoriTokens.accent,
-                size: 28,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(model.displayName, style: LoriTypography.modelName),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${model.formattedSize} • RAM mín. ${model.minRamMb} MB • ${model.license}',
-                      style: LoriTypography.messageTime.copyWith(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              if (isActive)
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.check_circle_rounded,
-                      color: LoriTokens.success,
-                      size: 16,
-                    ),
-                    SizedBox(width: 4),
-                    Text('Ativo', style: LoriTypography.installedLabel),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(model.descriptionPt, style: LoriTypography.ctaSubtitle),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (compat.isRecommended)
-                _buildBadge(
-                  'Recomendado para seu aparelho',
-                  LoriTokens.success,
-                ),
-              if (isEmulatorFriendly)
-                _buildBadge(
-                  'Rápido p/ emulador / 4 GB',
-                  LoriTokens.accent,
-                ),
-              if (dlItem?.status == DownloadUiStatus.queued)
-                _buildBadge(
-                  'Na fila (#${dlItem?.queuePosition ?? 1})',
-                  LoriTokens.warning,
-                ),
-              if (model.gated)
-                _buildBadge('Requer Token HF', LoriTokens.warning),
-              for (final tag in model.tags)
-                _buildBadge(tag, LoriTokens.accentSoft),
-            ],
-          ),
-          if (compat.warningOrReasonPt != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              compat.warningOrReasonPt!,
-              style: LoriTypography.messageTime.copyWith(
-                color: compat.isCompatible
-                    ? LoriTokens.warning
-                    : LoriTokens.danger,
-                fontSize: 12.5,
-              ),
-            ),
-          ],
-          if (!isReady && dlItem != null) ...[
-            const SizedBox(height: 10),
-            _buildDownloadProgressSection(dlItem),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (installed != null ||
-                    (dlItem != null &&
-                        dlItem.status != DownloadUiStatus.queued))
-                  TextButton.icon(
-                    onPressed: () => _deleteModel(model),
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: LoriTokens.danger,
-                      size: 18,
-                    ),
-                    label: Text(
-                      isReady ? 'Excluir' : 'Cancelar',
-                      style: const TextStyle(color: LoriTokens.danger),
-                    ),
-                  ),
-                if (!isActive && isReady)
-                  NeonOutlinedButton(
-                    label: 'Usar modelo',
-                    onPressed:
-                        compat.isCompatible ? () => _activateModel(model) : null,
-                  )
-                else if (!isActive)
-                  _buildDownloadActionButton(
-                    model: model,
-                    compat: compat,
-                    dlItem: dlItem,
-                    anotherDownloadRunning: anotherDownloadRunning,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDownloadProgressSection(ModelDownloadItemState dlItem) {
-    final pct = (dlItem.progress * 100).toStringAsFixed(0);
-    switch (dlItem.status) {
-      case DownloadUiStatus.downloading:
-        final bytesLabel = dlItem.totalBytes > 0
-            ? ' • ${_formatBytes(dlItem.downloadedBytes)} / ${_formatBytes(dlItem.totalBytes)}'
-            : '';
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            LinearProgressIndicator(
-              value: dlItem.progress.clamp(0.0, 1.0),
-              backgroundColor: LoriTokens.bgDeep,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(LoriTokens.accent),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Baixando: $pct%$bytesLabel',
-              style: LoriTypography.messageTime.copyWith(
-                color: LoriTokens.accentSoft,
-              ),
-            ),
-          ],
-        );
-      case DownloadUiStatus.verifying:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const LinearProgressIndicator(
-              backgroundColor: LoriTokens.bgDeep,
-              valueColor: AlwaysStoppedAnimation<Color>(LoriTokens.accent),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Verificando integridade do arquivo…',
-              style: LoriTypography.messageTime.copyWith(
-                color: LoriTokens.accentSoft,
-              ),
-            ),
-          ],
-        );
-      case DownloadUiStatus.queued:
-        return Text(
-          'Aguardando na fila (posição #${dlItem.queuePosition ?? 1})…',
-          style: LoriTypography.messageTime.copyWith(
-            color: LoriTokens.warning,
-          ),
-        );
-      case DownloadUiStatus.paused:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            LinearProgressIndicator(
-              value: dlItem.progress.clamp(0.0, 1.0),
-              backgroundColor: LoriTokens.bgDeep,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(LoriTokens.warning),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Pausado em $pct%',
-              style: LoriTypography.messageTime.copyWith(
-                color: LoriTokens.warning,
-              ),
-            ),
-          ],
-        );
-      case DownloadUiStatus.interrupted:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            LinearProgressIndicator(
-              value: dlItem.progress.clamp(0.0, 1.0),
-              backgroundColor: LoriTokens.bgDeep,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(LoriTokens.warning),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Interrompido em $pct% (app encerrado)',
-              style: LoriTypography.messageTime.copyWith(
-                color: LoriTokens.warning,
-              ),
-            ),
-          ],
-        );
-      case DownloadUiStatus.failed:
-        return Text(
-          dlItem.errorMessagePt ?? 'Falha ao baixar modelo.',
-          style: LoriTypography.messageTime.copyWith(
-            color: LoriTokens.danger,
-          ),
-        );
-    }
-  }
-
-  Widget _buildDownloadActionButton({
-    required CatalogModel model,
-    required ModelCompatibility compat,
-    required ModelDownloadItemState? dlItem,
-    required bool anotherDownloadRunning,
-  }) {
-    if (!compat.isCompatible) {
-      return const NeonOutlinedButton(
-        label: 'Baixar',
-        icon: Icons.download_rounded,
-        onPressed: null,
-      );
-    }
-
-    if (dlItem != null) {
-      switch (dlItem.status) {
-        case DownloadUiStatus.downloading:
-          return NeonOutlinedButton(
-            label: 'Pausar',
-            icon: Icons.pause_rounded,
-            onPressed: () => _downloadController.pauseDownload(model.id),
-          );
-        case DownloadUiStatus.verifying:
-          return const NeonOutlinedButton(
-            label: 'Verificando…',
-            icon: Icons.hourglass_top_rounded,
-            onPressed: null,
-          );
-        case DownloadUiStatus.queued:
-          return NeonOutlinedButton(
-            label: 'Sair da fila',
-            icon: Icons.remove_circle_outline_rounded,
-            onPressed: () => _downloadController.removeFromQueue(model.id),
-          );
-        case DownloadUiStatus.paused:
-        case DownloadUiStatus.interrupted:
-          return NeonOutlinedButton(
-            label: anotherDownloadRunning ? 'Enfileirar retomada' : 'Retomar',
-            icon: Icons.play_arrow_rounded,
-            onPressed: () => _resumeSingleModel(model),
-          );
-        case DownloadUiStatus.failed:
-          return NeonOutlinedButton(
-            label: anotherDownloadRunning ? 'Adicionar à fila' : 'Tentar novamente',
-            icon: Icons.refresh_rounded,
-            onPressed: () => _enqueueModelDownload(model),
-          );
-      }
-    }
-
-    return NeonOutlinedButton(
-      label: anotherDownloadRunning ? 'Adicionar à fila' : 'Baixar',
-      icon: anotherDownloadRunning
-          ? Icons.playlist_add_rounded
-          : Icons.download_rounded,
-      onPressed: () => _enqueueModelDownload(model),
-    );
-  }
-
-  Widget _buildBadge(String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  String _formatBytes(int bytes) {
-    if (bytes <= 0) return '0 MB';
-    final gb = bytes / (1024 * 1024 * 1024);
-    if (gb >= 1.0) {
-      return '${gb.toStringAsFixed(2).replaceAll('.', ',')} GB';
-    }
-    final mb = bytes / (1024 * 1024);
-    return '${mb.toStringAsFixed(0)} MB';
-  }
+  String _formatBytes(int bytes) => formatModelBytes(bytes);
 }
