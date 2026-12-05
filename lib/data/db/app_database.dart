@@ -18,7 +18,7 @@ class EmptyDatabase extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,6 +34,9 @@ class EmptyDatabase extends GeneratedDatabase {
           }
           if (from < 2) {
             await _upgradeToV2();
+          }
+          if (from < 3) {
+            await _upgradeToV3();
           }
         },
       );
@@ -131,6 +134,16 @@ class EmptyDatabase extends GeneratedDatabase {
     await customStatement('''
       UPDATE tasks
       SET status = CASE WHEN done != 0 THEN 'done' ELSE 'in_progress' END
+    ''');
+  }
+
+  /// Migrates the legacy hidden `max_new_tokens = 512` default to `1024` once
+  /// when upgrading pre-slider databases to schema v3.
+  Future<void> _upgradeToV3() async {
+    await customStatement('''
+      UPDATE app_settings
+      SET value = '1024'
+      WHERE key = 'max_new_tokens' AND value = '512'
     ''');
   }
 }

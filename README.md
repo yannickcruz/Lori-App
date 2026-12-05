@@ -89,7 +89,7 @@ O chat abre diretamente na mensagem mais recente e oferece um fluxo híbrido ent
 - **Tamanho máximo da resposta (`512` a `8192` tokens, padrão `1024`, incrementos de `512`):**
   - Define quantos tokens a Lori pode gerar em **uma única resposta**.
   - Se uma resposta longa (como código completo ou textos extensos) parar antes do fim, aumente este slider — ou use o atalho **Aumentar tamanho da resposta** no menu `⋮` do chat.
-  - **Aviso acima de `2560` tokens:** o app exibe um lembrete explicando que respostas muito longas aumentam o tempo de espera, aquecimento/consumo de bateria, reduzem o histórico mantido na memória e podem gerar repetições em modelos compactos.
+  - **Aviso a partir de `4096` tokens:** o app exibe um lembrete explicando que respostas muito longas aumentam o tempo de espera, aquecimento/consumo de bateria, reduzem o histórico mantido na memória e podem gerar repetições em modelos compactos.
 - **Contexto máximo (`2048`, `4096` ou `8192` tokens, padrão `4096`):**
   - Controla a janela total de memória da conversa (instrução do sistema + histórico recente + pergunta atual + espaço da resposta).
   - Valores maiores preservam conversas mais longas, mas consomem mais RAM.

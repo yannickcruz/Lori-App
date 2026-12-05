@@ -34,7 +34,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   static const int _minResponseTokens = 512;
   static const int _maxResponseTokens = 8192;
   static const int _responseTokenStep = 512;
-  static const int _responseWarningThreshold = 2560;
+  static const int _responseWarningThreshold = 4096;
 
   double _temperature = 0.6;
   int _contextLength = 4096;
@@ -297,6 +297,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         'Tamanho máximo da resposta: $_maxNewTokens tokens',
                         style: LoriTypography.tileLabel,
                       ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Padrão: 1024 tokens (incrementos de 512)',
+                        style: LoriTypography.messageTime,
+                      ),
                       Slider(
                         key: const Key('settings_max_new_tokens_slider'),
                         value: _maxNewTokens.toDouble(),
@@ -329,7 +334,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                             Flexible(
                               child: Text(
-                                'Padrão: 1024',
+                                '4096',
                                 style: LoriTypography.messageTime,
                               ),
                             ),
@@ -342,7 +347,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ],
                         ),
                       ),
-                      if (_maxNewTokens > _responseWarningThreshold) ...[
+                      if (_maxNewTokens >= _responseWarningThreshold) ...[
                         const SizedBox(height: 6),
                         Row(
                           key: const Key('settings_max_new_tokens_warning'),
@@ -359,7 +364,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Acima de $_responseWarningThreshold tokens pode deixar a resposta mais lenta, aquecer/consumir mais bateria, encurtar o histórico na memória e aumentar o risco de repetições.',
+                                'A partir de $_responseWarningThreshold tokens pode deixar a resposta mais lenta, aquecer/consumir mais bateria, encurtar o histórico na memória e aumentar o risco de repetições.',
                                 style: LoriTypography.messageTime.copyWith(
                                   color: LoriTokens.warning,
                                   fontSize: 11.5,

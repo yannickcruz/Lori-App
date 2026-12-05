@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lori/actions/pending_action.dart';
 import 'package:lori/data/db/app_database.dart';
@@ -170,5 +173,45 @@ void main() {
       expect(await db.getTaskById(task1.id), isNull);
       expect(await db.deleteTask(99999), isFalse);
     });
+
+    test('Upgrading schema v2 -> v3 migrates legacy max_new_tokens=512 to 1024 once', () async {
+      final tempDir = await Directory.systemTemp.createTemp('lori_db_mig_');
+      addTearDown(() async {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final dbFile = File('${tempDir.path}/legacy_v2.sqlite');
+
+      // Simulate a pre-slider v2 database where max_new_tokens was stored as 512.
+      final seedDb = _LegacyV2Database(NativeDatabase(dbFile));
+      await seedDb.customStatement('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+      ''');
+      await seedDb.customStatement(
+        "INSERT INTO app_settings (key, value) VALUES ('max_new_tokens', '512')",
+      );
+      await seedDb.close();
+
+      // Reopen via AppDatabase (schemaVersion 3) -> should migrate 512 -> 1024.
+      final upgraded = AppDatabase(NativeDatabase(dbFile));
+      expect(await upgraded.getSetting('max_new_tokens'), '1024');
+
+      // Explicit user choice of 512 after v3 must persist across reopens.
+      await upgraded.setSetting('max_new_tokens', '512');
+      await upgraded.close();
+
+      final reopened = AppDatabase(NativeDatabase(dbFile));
+      expect(await reopened.getSetting('max_new_tokens'), '512');
+      await reopened.close();
+    });
   });
+}
+
+class _LegacyV2Database extends EmptyDatabase {
+  _LegacyV2Database(super.executor);
+
+  @override
+  int get schemaVersion => 2;
 }

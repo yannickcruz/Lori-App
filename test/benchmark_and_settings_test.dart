@@ -523,7 +523,7 @@ void main() {
     );
 
     testWidgets(
-      'SettingsScreen max_new_tokens slider defaults to 1024, warns above 2560, and persists immediately',
+      'SettingsScreen max_new_tokens slider defaults to 1024, warns from 4096, and persists immediately',
       (tester) async {
         expect(const GenerationParams().maxNewTokens, 1024);
 
@@ -579,31 +579,31 @@ void main() {
           findsNothing,
         );
 
-        // At 2560 tokens, warning must still be hidden.
-        tester.widget<Slider>(sliderFinder).onChanged!(2560);
+        // Below 4096 (e.g. 3584), warning must still be hidden.
+        tester.widget<Slider>(sliderFinder).onChanged!(3584);
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 30)),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Tamanho máximo da resposta: 2560 tokens'), findsOneWidget);
+        expect(find.text('Tamanho máximo da resposta: 3584 tokens'), findsOneWidget);
         expect(
           find.byKey(const Key('settings_max_new_tokens_warning')),
           findsNothing,
         );
-        expect(await db.getSetting('max_new_tokens'), '2560');
+        expect(await db.getSetting('max_new_tokens'), '3584');
 
-        // Above 2560 (e.g. 3072), warning appears and persists immediately.
-        tester.widget<Slider>(sliderFinder).onChanged!(3072);
+        // At or above 4096 tokens, warning appears and persists immediately.
+        tester.widget<Slider>(sliderFinder).onChanged!(4096);
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 30)),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Tamanho máximo da resposta: 3072 tokens'), findsOneWidget);
+        expect(find.text('Tamanho máximo da resposta: 4096 tokens'), findsOneWidget);
         expect(
           find.byKey(const Key('settings_max_new_tokens_warning')),
           findsOneWidget,
         );
-        expect(await db.getSetting('max_new_tokens'), '3072');
+        expect(await db.getSetting('max_new_tokens'), '4096');
 
         // Rebuild without tapping "Salvar configurações" -> persisted value stays.
         await tester.pumpWidget(const SizedBox.shrink());
@@ -612,7 +612,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 30)),
         );
         await tester.pumpAndSettle();
-        expect(tester.widget<Slider>(sliderFinder).value, 3072.0);
+        expect(tester.widget<Slider>(sliderFinder).value, 4096.0);
         expect(
           find.byKey(const Key('settings_max_new_tokens_warning')),
           findsOneWidget,
