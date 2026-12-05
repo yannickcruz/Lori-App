@@ -34,13 +34,13 @@ class PromptBuilder {
     final budgetTokens = (maxContextTokens - reservedGenerationTokens)
         .clamp(256, maxContextTokens);
     int usedTokens =
-        _estimateTokens(systemTurn.content) + _estimateTokens(latestUserTurn.content);
+        estimateTokens(systemTurn.content) + estimateTokens(latestUserTurn.content);
 
     final selectedHistory = <ChatTurn>[];
     for (int i = history.length - 1; i >= 0; i--) {
       final msg = history[i];
       if (msg.content.trim().isEmpty) continue;
-      final msgTokens = _estimateTokens(msg.content);
+      final msgTokens = estimateTokens(msg.content);
       if (usedTokens + msgTokens > budgetTokens) {
         break;
       }
@@ -77,7 +77,10 @@ class PromptBuilder {
     return sb.toString();
   }
 
-  int _estimateTokens(String text) {
-    return (text.length / 3.8).ceil() + 6;
+  /// Approximates token count (~3.8 chars per token for PT-BR plus turn overhead).
+  static int estimateTokens(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return 0;
+    return (trimmed.length / 3.8).ceil() + 6;
   }
 }

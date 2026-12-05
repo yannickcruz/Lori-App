@@ -25,6 +25,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   double _temperature = 0.6;
   int _contextLength = 4096;
   int _maxNewTokens = 512;
+  bool _showChatStats = false;
   ComputeBackendMode _computeMode = ComputeBackendMode.auto;
   int _gpuLayers = -1;
   String _initialComputeSig = const InferenceComputeConfig().signature;
@@ -62,6 +63,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _temperature = double.tryParse(settings['temperature'] ?? '') ?? 0.6;
         _contextLength = int.tryParse(settings['context_length'] ?? '') ?? 4096;
         _maxNewTokens = int.tryParse(settings['max_new_tokens'] ?? '') ?? 512;
+        _showChatStats =
+            (settings[ComputeSettingsKeys.showChatStats] ?? 'false')
+                    .toLowerCase() ==
+                'true';
         _computeMode = computeCfg.mode;
         _gpuLayers = computeCfg.gpuLayers;
         _initialComputeSig = '${computeCfg.signature}:ctx=$_contextLength';
@@ -99,6 +104,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await db.setSetting('temperature', _temperature.toStringAsFixed(2));
     await db.setSetting('context_length', _contextLength.toString());
     await db.setSetting('max_new_tokens', _maxNewTokens.toString());
+    await db.setSetting(
+      ComputeSettingsKeys.showChatStats,
+      _showChatStats.toString(),
+    );
     await db.setSetting('custom_persona', _personaCtrl.text.trim());
     await db.setSetting(
       ComputeSettingsKeys.backendMode,
@@ -208,6 +217,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onChanged: (v) {
                         if (v != null) setState(() => _contextLength = v);
                       },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: LoriTokens.borderSubtle,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Mostrar estatísticas nas conversas',
+                            style: LoriTypography.tileLabel,
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Exibe tok/s, tokens, temperatura, RAM e modelo abaixo do topo do chat.',
+                            style: LoriTypography.messageTime,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Switch(
+                      key: const Key('settings_show_chat_stats_switch'),
+                      value: _showChatStats,
+                      activeThumbColor: LoriTokens.accent,
+                      onChanged: (v) => setState(() => _showChatStats = v),
                     ),
                   ],
                 ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -11,13 +12,17 @@ import '../../actions/tools/lori_tools.dart';
 import '../../core/di/app_providers.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
+import '../../data/telemetry/device_telemetry_service.dart';
 import '../../domain/chat_service.dart';
 import '../../domain/models/catalog_model.dart';
 import '../../domain/models/chat_models.dart';
+import '../../domain/prompt_builder.dart';
 import '../../domain/timer_service.dart';
+import '../../engine/compute_config.dart';
 import '../shared_widgets/chat_widgets.dart';
 import '../shared_widgets/lori_scaffold.dart';
 import '../shared_widgets/shared_components.dart';
+import 'widgets/chat_stats_bar.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   /// Optional initial messages for static/golden preview mode.
@@ -88,6 +93,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _messages = const [];
       _initConversationFromDb();
     }
+    _refreshChatStatsState();
   }
 
   void _onTimerChanged() {
@@ -167,17 +173,95 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           });
         }
       }
+      await _refreshChatStatsState();
+    } catch (_) {}
+  }
+
+  Future<void> _refreshChatStatsState() async {
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final settings = await db.getAllSettings();
+      final showStats =
+          (settings[ComputeSettingsKeys.showChatStats] ?? 'false')
+                  .toLowerCase() ==
+              'true';
+
+      String modelDisplay = 'Sem modelo';
+      if (_hasModelInstalled) {
+        final activeId =
+            settings['active_model_id'] ?? 'qwen3-1.7b-q4km';
+        String baseName = activeId;
+        try {
+          final catalog =
+              await ref.read(catalogRepositoryProvider).loadCatalog();
+          final found = catalog.findById(activeId);
+          if (found != null) {
+            baseName = found.displayName;
+          }
+        } catch (_) {}
+
+        final engine = ref.read(llmEngineProvider);
+        final backend = engine.lastLoadResult?.effectiveBackend;
+        if (engine.isLoaded && backend != null && backend.isNotEmpty) {
+          modelDisplay = '$baseName ($backend)';
+        } else if (engine.isLoaded) {
+          modelDisplay = baseName;
+        } else {
+          modelDisplay = '$baseName (aguard.)';
+        }
+      }
+
+      if (!showStats) {
+        _statsTimer?.cancel();
+        _statsTimer = null;
+        if (!mounted) return;
+        setState(() {
+          _showChatStats = false;
+          _activeModelDisplay = modelDisplay;
+        });
+        return;
+      }
+
+      final telemetry =
+          await ref.read(deviceTelemetryServiceProvider).getSnapshot();
+      if (!mounted) return;
+      setState(() {
+        _showChatStats = true;
+        _telemetrySnapshot = telemetry;
+        _activeModelDisplay = modelDisplay;
+      });
+
+      _statsTimer ??= Timer.periodic(
+        const Duration(seconds: 4),
+        (_) => _refreshTelemetryOnly(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _refreshTelemetryOnly() async {
+    if (!mounted || !_showChatStats) return;
+    try {
+      final telemetry =
+          await ref.read(deviceTelemetryServiceProvider).getSnapshot();
+      if (!mounted) return;
+      setState(() => _telemetrySnapshot = telemetry);
     } catch (_) {}
   }
 
   @override
   void dispose() {
+    _statsTimer?.cancel();
+    _statsTimer = null;
     _timerService.removeListener(_onTimerChanged);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
+  bool _showChatStats = false;
+  DeviceTelemetrySnapshot? _telemetrySnapshot;
+  String _activeModelDisplay = 'Sem modelo';
+  Timer? _statsTimer;
   String? _fallbackBannerPt;
   bool _fallbackDismissed = false;
   bool _isNearBottom = true;
@@ -229,6 +313,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _scrollToBottom();
       },
     );
+    await _refreshChatStatsState();
   }
 
   Future<void> _startNewConversation() async {
@@ -503,7 +588,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 title: const Text('Configurações', style: LoriTypography.tileLabel),
                 onTap: () {
                   Navigator.of(ctx).pop();
-                  context.push('/settings');
+                  context.push('/settings').then((_) async {
+                    await _refreshModelStateAndPreload();
+                    await _refreshChatStatsState();
+                  });
                 },
               ),
               ListTile(
@@ -535,6 +623,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             thickness: 1,
             color: LoriTokens.borderSubtle,
           ),
+
+          // 1b. Compact opt-in telemetry & chat stats header
+          if (_showChatStats) _buildStatsHeader(),
 
           // 2. Discrete banner if no GGUF model is downloaded yet
           if (!_hasModelInstalled) _buildNoModelBanner(),
@@ -673,6 +764,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildStatsHeader() {
+    int totalChatTokens = 0;
+    int lastQuestionTokens = 0;
+    for (final m in _messages) {
+      final tok = PromptBuilder.estimateTokens(m.content);
+      totalChatTokens += tok;
+      if (m.role == MessageRole.user) {
+        lastQuestionTokens = tok;
+      }
+    }
+
+    final engine = ref.read(llmEngineProvider);
+    final tps = engine.lastPerfMetrics?.evalTokensPerSec ??
+        engine.lastTokensPerSecond;
+
+    return ChatStatsBar(
+      tokensPerSec: tps,
+      totalChatTokens: totalChatTokens,
+      lastQuestionTokens: lastQuestionTokens,
+      telemetry: _telemetrySnapshot,
+      modelLabel: _activeModelDisplay,
     );
   }
 
