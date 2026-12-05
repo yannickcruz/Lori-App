@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lori/data/telemetry/device_telemetry_service.dart';
 import 'package:lori/engine/compute_config.dart';
 
 void main() {
@@ -84,6 +85,41 @@ void main() {
       );
       expect(perf.promptTokensPerSec, closeTo(400.0, 0.001));
       expect(perf.evalTokensPerSec, closeTo(30.0, 0.001));
+    });
+  });
+
+  group('Etapa 2: DeviceTelemetryService', () {
+    test('Parses Android platform telemetry map and detects throttling', () {
+      final snap = DeviceTelemetrySnapshot.fromPlatformMap({
+        'processPssKb': 512 * 1024,
+        'systemAvailRamMb': 3200,
+        'systemTotalRamMb': 8192,
+        'batteryTempCelsius': 37.4,
+        'thermalStatusCode': 2,
+        'thermalStatusLabel': 'Moderada',
+        'hasVulkanHardware': true,
+        'vulkanVersion': '1.3.256',
+        'socModel': 'SM8550',
+        'deviceFingerprint': 'Samsung:SM-S918B:35',
+      });
+
+      expect(snap.processPssMb, closeTo(512.0, 0.01));
+      expect(snap.systemAvailRamMb, 3200);
+      expect(snap.systemTotalRamMb, 8192);
+      expect(snap.batteryTempCelsius, closeTo(37.4, 0.01));
+      expect(snap.thermalStatusCode, 2);
+      expect(snap.thermalStatusLabel, 'Moderada');
+      expect(snap.isThermallyThrottled, isTrue);
+      expect(snap.hasVulkanHardware, isTrue);
+      expect(snap.vulkanVersion, '1.3.256');
+      expect(snap.socModel, 'SM8550');
+    });
+
+    test('AndroidDeviceTelemetryService falls back safely on non-Android hosts', () async {
+      const service = AndroidDeviceTelemetryService(isAndroidOverride: false);
+      final snap = await service.getSnapshot();
+      expect(snap.hasVulkanHardware, isFalse);
+      expect(snap.socModel, isNotEmpty);
     });
   });
 }

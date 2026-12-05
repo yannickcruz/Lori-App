@@ -11,6 +11,7 @@ import '../../data/downloads/model_download_backend.dart';
 import '../../data/hf/hf_client.dart';
 import '../../data/prefs/token_store.dart';
 import '../../data/storage/model_storage_service.dart';
+import '../../data/telemetry/device_telemetry_service.dart';
 import '../../domain/chat_service.dart';
 import '../../domain/model_download_controller.dart';
 import '../../domain/model_manager.dart';
@@ -40,6 +41,10 @@ final catalogRepositoryProvider = Provider<CatalogRepository>((ref) {
 
 final deviceCapabilityServiceProvider = Provider<DeviceCapabilityService>((ref) {
   return const DeviceCapabilityService();
+});
+
+final deviceTelemetryServiceProvider = Provider<DeviceTelemetryService>((ref) {
+  return const AndroidDeviceTelemetryService();
 });
 
 final hfClientProvider = Provider<HfClient>((ref) {
