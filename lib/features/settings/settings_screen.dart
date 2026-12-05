@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/di/app_providers.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
+import '../../data/db/app_database.dart';
+import '../../data/prefs/token_store.dart';
 import '../../data/telemetry/device_telemetry_service.dart';
 import '../../domain/persona/persona_provider.dart';
 import '../../engine/compute_config.dart';
@@ -49,9 +53,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final TextEditingController _personaCtrl = TextEditingController();
   final TextEditingController _hfTokenCtrl = TextEditingController();
 
+  late final AppDatabase _db;
+  late final TokenStore _tokenStore;
+  Timer? _personaDebounce;
+  Timer? _hfTokenDebounce;
+
   @override
   void initState() {
     super.initState();
+    _db = ref.read(appDatabaseProvider);
+    _tokenStore = ref.read(tokenStoreProvider);
     _loadSettings();
     if (widget.initialSection == 'response_length') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -62,6 +73,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    if (_personaDebounce?.isActive ?? false) {
+      _personaDebounce!.cancel();
+      unawaited(_db.setSetting('custom_persona', _personaCtrl.text.trim()));
+    } else {
+      _personaDebounce?.cancel();
+    }
+    if (_hfTokenDebounce?.isActive ?? false) {
+      _hfTokenDebounce!.cancel();
+      unawaited(_tokenStore.saveHfToken(_hfTokenCtrl.text));
+    } else {
+      _hfTokenDebounce?.cancel();
+    }
     _scrollController.dispose();
     _personaCtrl.dispose();
     _hfTokenCtrl.dispose();
@@ -89,9 +112,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _loadSettings() async {
-    final db = ref.read(appDatabaseProvider);
-    final settings = await db.getAllSettings();
-    final token = await ref.read(tokenStoreProvider).getHfToken();
+    final settings = await _db.getAllSettings();
+    final token = await _tokenStore.getHfToken();
     final computeCfg = InferenceComputeConfig.fromSettings(settings);
     final blocked =
         (settings[ComputeSettingsKeys.vulkanBlockedReason] ?? '').trim();
@@ -133,35 +155,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-  Future<void> _saveSettings({bool showToast = true}) async {
-    final db = ref.read(appDatabaseProvider);
+  Future<void> _persistComputeSettings({bool unloadIfChanged = true}) async {
     final newComputeCfg = InferenceComputeConfig(
       mode: _computeMode,
       gpuLayers: _computeMode == ComputeBackendMode.cpu ? 0 : _gpuLayers,
     );
     final newSig = '${newComputeCfg.signature}:ctx=$_contextLength';
 
-    await db.setSetting('temperature', _temperature.toStringAsFixed(2));
-    await db.setSetting('context_length', _contextLength.toString());
-    await db.setSetting('max_new_tokens', _maxNewTokens.toString());
-    await db.setSetting(
-      ComputeSettingsKeys.showChatStats,
-      _showChatStats.toString(),
-    );
-    await db.setSetting('custom_persona', _personaCtrl.text.trim());
-    await db.setSetting(
+    await _db.setSetting('context_length', _contextLength.toString());
+    await _db.setSetting(
       ComputeSettingsKeys.backendMode,
       newComputeCfg.mode.storageKey,
     );
-    await db.setSetting(
+    await _db.setSetting(
       ComputeSettingsKeys.gpuLayers,
       (_computeMode == ComputeBackendMode.cpu ? _gpuLayers : newComputeCfg.gpuLayers)
           .toString(),
     );
-    await ref.read(tokenStoreProvider).saveHfToken(_hfTokenCtrl.text);
 
-    if (newSig != _initialComputeSig) {
+    if (unloadIfChanged && newSig != _initialComputeSig) {
       _initialComputeSig = newSig;
+      if (!mounted) return;
       final engine = ref.read(llmEngineProvider);
       if (engine.isLoaded) {
         try {
@@ -169,27 +183,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         } catch (_) {}
       }
     }
+  }
 
-    if (!mounted || !showToast) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Configurações salvas com sucesso!')),
-    );
+  Future<void> _persistPersonaNow() async {
+    _personaDebounce?.cancel();
+    await _db.setSetting('custom_persona', _personaCtrl.text.trim());
+  }
+
+  Future<void> _persistHfTokenNow() async {
+    _hfTokenDebounce?.cancel();
+    await _tokenStore.saveHfToken(_hfTokenCtrl.text);
+  }
+
+  void _schedulePersonaSave() {
+    _personaDebounce?.cancel();
+    _personaDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_db.setSetting('custom_persona', _personaCtrl.text.trim()));
+    });
+  }
+
+  void _scheduleHfTokenSave() {
+    _hfTokenDebounce?.cancel();
+    _hfTokenDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_tokenStore.saveHfToken(_hfTokenCtrl.text));
+    });
+  }
+
+  Future<void> _flushPendingSaves() async {
+    await _persistPersonaNow();
+    await _persistHfTokenNow();
+    await _persistComputeSettings(unloadIfChanged: true);
   }
 
   Future<void> _reactivateVulkan() async {
-    final db = ref.read(appDatabaseProvider);
-    await db.setSetting(ComputeSettingsKeys.vulkanBlockedReason, '');
-    await db.setSetting(ComputeSettingsKeys.vulkanLoadSentinel, '');
+    await _db.setSetting(ComputeSettingsKeys.vulkanBlockedReason, '');
+    await _db.setSetting(ComputeSettingsKeys.vulkanLoadSentinel, '');
     if (!mounted) return;
     setState(() {
       _vulkanBlockedReason = '';
       _computeMode = ComputeBackendMode.auto;
       if (_gpuLayers == 0) _gpuLayers = -1;
     });
+    await _persistComputeSettings();
   }
 
   Future<void> _openBenchmark() async {
-    await _saveSettings(showToast: false);
+    await _flushPendingSaves();
     if (!mounted) return;
     if (widget.onOpenBenchmark != null) {
       widget.onOpenBenchmark!();
@@ -220,12 +259,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   style: LoriTypography.tileLabel,
                 ),
                 Slider(
+                  key: const Key('settings_temperature_slider'),
                   value: _temperature,
                   min: 0.1,
                   max: 1.2,
                   divisions: 11,
                   activeColor: LoriTokens.accent,
-                  onChanged: (v) => setState(() => _temperature = v),
+                  onChanged: (v) async {
+                    final rounded = double.parse(v.toStringAsFixed(2));
+                    if (rounded == _temperature) return;
+                    setState(() => _temperature = rounded);
+                    await _db.setSetting(
+                      'temperature',
+                      rounded.toStringAsFixed(2),
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
                 Container(
@@ -336,6 +384,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     const SizedBox(width: 8),
                     DropdownButton<int>(
+                      key: const Key('settings_context_length_dropdown'),
                       value: _contextLength,
                       dropdownColor: LoriTokens.surfaceElevated,
                       items: const [
@@ -352,8 +401,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           child: Text('8192 tokens'),
                         ),
                       ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _contextLength = v);
+                      onChanged: (v) async {
+                        if (v == null || v == _contextLength) return;
+                        setState(() => _contextLength = v);
+                        await _persistComputeSettings();
                       },
                     ),
                   ],
@@ -418,18 +469,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
+                  key: const Key('settings_persona_field'),
                   controller: _personaCtrl,
                   maxLines: 2,
                   style: LoriTypography.messageBody,
                   decoration: const InputDecoration(
                     labelText: 'Instruções extras (opcional)',
                   ),
+                  onChanged: (_) => _schedulePersonaSave(),
+                  onSubmitted: (_) => unawaited(_persistPersonaNow()),
+                  onEditingComplete: () => unawaited(_persistPersonaNow()),
                 ),
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () => setState(() => _personaCtrl.clear()),
+                    onPressed: () async {
+                      setState(() => _personaCtrl.clear());
+                      await _persistPersonaNow();
+                    },
                     child: const Text(
                       'Restaurar padrão da Lori',
                       style: TextStyle(color: LoriTokens.accent),
@@ -447,6 +505,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextField(
+                  key: const Key('settings_hf_token_field'),
                   controller: _hfTokenCtrl,
                   obscureText: true,
                   style: LoriTypography.messageBody,
@@ -455,17 +514,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     helperText:
                         'Armazenado com segurança no Keystore do Android.',
                   ),
+                  onChanged: (_) => _scheduleHfTokenSave(),
+                  onSubmitted: (_) => unawaited(_persistHfTokenNow()),
+                  onEditingComplete: () => unawaited(_persistHfTokenNow()),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          NeonOutlinedButton(
-            label: 'Salvar configurações',
-            icon: Icons.check_rounded,
-            onPressed: _saveSettings,
+          const SizedBox(height: 14),
+          const Center(
+            child: Text(
+              'Todas as alterações são salvas automaticamente.',
+              style: LoriTypography.messageTime,
+            ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           const SectionTitle('DADOS E ARMAZENAMENTO'),
           const SizedBox(height: 8),
           LoriCard(
@@ -650,10 +713,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       key: const Key('gpu_layers_auto_switch'),
                       value: _gpuLayers < 0,
                       activeThumbColor: LoriTokens.accent,
-                      onChanged: (isAuto) {
+                      onChanged: (isAuto) async {
                         setState(() {
                           _gpuLayers = isAuto ? -1 : 16;
                         });
+                        await _persistComputeSettings();
                       },
                     ),
                   ],
@@ -667,12 +731,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                   Slider(
+                    key: const Key('settings_gpu_layers_slider'),
                     value: _gpuLayers.clamp(0, 40).toDouble(),
                     min: 0,
                     max: 40,
                     divisions: 40,
                     activeColor: LoriTokens.accent,
-                    onChanged: (v) => setState(() => _gpuLayers = v.round()),
+                    onChanged: (v) async {
+                      final rounded = v.round();
+                      if (rounded == _gpuLayers) return;
+                      setState(() => _gpuLayers = rounded);
+                      await _persistComputeSettings(unloadIfChanged: false);
+                    },
+                    onChangeEnd: (_) async {
+                      await _persistComputeSettings(unloadIfChanged: true);
+                    },
                   ),
                   Wrap(
                     spacing: 6,
@@ -696,8 +769,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ? LoriTokens.accent
                                 : LoriTokens.textPrimary,
                           ),
-                          onSelected: (_) =>
-                              setState(() => _gpuLayers = preset),
+                          onSelected: (_) async {
+                            setState(() => _gpuLayers = preset);
+                            await _persistComputeSettings();
+                          },
                         ),
                     ],
                   ),
@@ -736,7 +811,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return InkWell(
       key: Key('compute_mode_${mode.storageKey}'),
       borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _computeMode = mode),
+      onTap: () async {
+        setState(() => _computeMode = mode);
+        await _persistComputeSettings();
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(

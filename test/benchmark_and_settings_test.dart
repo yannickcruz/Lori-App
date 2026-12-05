@@ -300,14 +300,17 @@ void main() {
       await tester.pump();
       expect(tester.widget<Switch>(showStatsFinder).value, isTrue);
 
+      // Save button is gone: changes auto-persist immediately.
+      expect(find.text('Salvar configurações'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Salvar configurações'),
+        find.text('Todas as alterações são salvas automaticamente.'),
         250,
         scrollable: listScrollable,
       );
-      await tester.ensureVisible(find.text('Salvar configurações'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Salvar configurações'));
+      expect(
+        find.text('Todas as alterações são salvas automaticamente.'),
+        findsOneWidget,
+      );
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 30)),
       );
