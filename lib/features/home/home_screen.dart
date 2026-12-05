@@ -10,6 +10,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../domain/model_download_controller.dart';
 import '../../domain/models/catalog_model.dart';
+import '../../engine/compute_config.dart';
 import '../about/author_credits.dart';
 import '../shared_widgets/lori_card.dart';
 import '../shared_widgets/lori_scaffold.dart';
@@ -44,6 +45,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _activeMinRam = 3000;
   int _activeContext = 4096;
   String _activeLicense = 'Apache-2.0';
+  String _computeBackendLabel = 'Auto';
   ModelSummaryState _modelState = ModelSummaryState.noneInstalled;
   double _downloadProgress = 0.0;
   int _lastCompletedVersion = 0;
@@ -86,12 +88,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       } catch (_) {}
 
       final db = ref.read(appDatabaseProvider);
-      final activeId =
-          await db.getSetting('active_model_id') ?? 'qwen3-1.7b-q4km';
+      final settings = await db.getAllSettings();
+      final activeId = settings['active_model_id'] ?? 'qwen3-1.7b-q4km';
       final model = catalog.findById(activeId) ?? catalog.models.first;
       final installed = await db.getInstalledModel(model.id);
       final fileExists =
           installed != null && File(installed.path).existsSync();
+      final engine = ref.read(llmEngineProvider);
+      final loadResult = engine.lastLoadResult;
+      final computeCfg = InferenceComputeConfig.fromSettings(settings);
+      final resolvedComputeLabel = loadResult != null
+          ? loadResult.compactBadgeLabel
+          : switch (computeCfg.mode) {
+              ComputeBackendMode.cpu => 'CPU',
+              ComputeBackendMode.vulkan => computeCfg.gpuLayers > 0
+                  ? 'Vulkan • ${computeCfg.gpuLayers} cam.'
+                  : 'Vulkan',
+              ComputeBackendMode.auto => 'Auto',
+            };
 
       if (!mounted) return;
       setState(() {
@@ -100,6 +114,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _activeMinRam = model.minRamMb;
         _activeContext = model.contextLength;
         _activeLicense = model.license;
+        _computeBackendLabel = resolvedComputeLabel;
         if (installed != null &&
             installed.status == InstalledModelStatus.ready &&
             fileExists) {
@@ -288,6 +303,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       contextLength: _activeContext,
                       license: _activeLicense,
                       measuredTokensPerSec: engine.lastTokensPerSecond,
+                      computeBackendLabel: _computeBackendLabel,
                       onActionTap: () =>
                           _navigateOrCall(widget.onOpenModels, '/models'),
                     );

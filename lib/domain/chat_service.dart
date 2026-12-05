@@ -5,6 +5,7 @@ import '../actions/action_router.dart';
 import '../actions/task_semantics.dart';
 import '../core/errors/app_exception.dart';
 import '../data/db/app_database.dart';
+import '../engine/compute_config.dart';
 import '../engine/llm_engine.dart';
 import 'models/catalog_model.dart';
 import 'models/chat_models.dart';
@@ -37,6 +38,29 @@ class ChatService {
 
   ChatStatus get status => _status;
 
+  /// Resolves compute backend settings and guards against native Vulkan driver
+  /// crash loops via a persisted load sentinel.
+  Future<InferenceComputeConfig> _resolveComputeConfigWithSentinel() async {
+    final settings = await db.getAllSettings();
+    final sentinel = settings[ComputeSettingsKeys.vulkanLoadSentinel] ?? '';
+    if (sentinel.trim().isNotEmpty) {
+      await db.setSetting(
+        ComputeSettingsKeys.backendMode,
+        ComputeBackendMode.cpu.storageKey,
+      );
+      await db.setSetting(
+        ComputeSettingsKeys.vulkanBlockedReason,
+        'A tentativa anterior usando GPU Vulkan foi interrompida inesperadamente. O app voltou para CPU por segurança.',
+      );
+      await db.setSetting(ComputeSettingsKeys.vulkanLoadSentinel, '');
+      return const InferenceComputeConfig(
+        mode: ComputeBackendMode.cpu,
+        gpuLayers: 0,
+      );
+    }
+    return InferenceComputeConfig.fromSettings(settings);
+  }
+
   /// Ensures the active installed GGUF model is loaded in memory.
   /// Returns `null` when ready, or a user-facing error message in Portuguese.
   Future<String?> ensureActiveModelLoaded({
@@ -55,26 +79,52 @@ class ChatService {
       return 'Nenhum modelo local instalado. Abra o menu ⋮ → "Trocar modelo" (ou volte à tela inicial) para baixar um modelo GGUF antes de conversar.';
     }
 
-    if (engine.isLoaded && engine.loadedModelPath == installed.path) {
-      return null;
-    }
-
     final ctx = contextLength ??
         (int.tryParse(await db.getSetting('context_length') ?? '') ?? 4096);
+    final computeConfig = await _resolveComputeConfigWithSentinel();
+    final targetSignature = '${computeConfig.signature}:ctx=$ctx';
+
+    if (engine.isLoaded &&
+        engine.loadedModelPath == installed.path &&
+        engine.loadedConfigSignature == targetSignature) {
+      return null;
+    }
 
     _status = ChatStatus.loadingModel;
     await onStatusChange?.call(_status);
 
+    final usesVulkan = computeConfig.mode != ComputeBackendMode.cpu &&
+        computeConfig.gpuLayers != 0;
+    if (usesVulkan) {
+      await db.setSetting(
+        ComputeSettingsKeys.vulkanLoadSentinel,
+        '$activeId|${computeConfig.signature}|${DateTime.now().toIso8601String()}',
+      );
+    }
+
     try {
-      await engine.load(installed.path, contextLength: ctx);
+      await engine.load(
+        installed.path,
+        contextLength: ctx,
+        computeConfig: computeConfig,
+      );
+      if (usesVulkan) {
+        await db.setSetting(ComputeSettingsKeys.vulkanLoadSentinel, '');
+      }
       _status = ChatStatus.idle;
       await onStatusChange?.call(_status);
       return null;
     } on LoriException catch (e) {
+      if (usesVulkan) {
+        await db.setSetting(ComputeSettingsKeys.vulkanLoadSentinel, '');
+      }
       _status = ChatStatus.error;
       await onStatusChange?.call(_status);
       return e.messagePt;
     } catch (e) {
+      if (usesVulkan) {
+        await db.setSetting(ComputeSettingsKeys.vulkanLoadSentinel, '');
+      }
       _status = ChatStatus.error;
       await onStatusChange?.call(_status);
       return 'Erro ao carregar o modelo local: $e';

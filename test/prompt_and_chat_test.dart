@@ -12,6 +12,7 @@ import 'package:lori/domain/models/task_event_models.dart';
 import 'package:lori/domain/persona/persona_provider.dart';
 import 'package:lori/domain/prompt_builder.dart';
 import 'package:lori/domain/timer_service.dart';
+import 'package:lori/engine/compute_config.dart';
 import 'package:lori/engine/fake_engine.dart';
 
 class _NoOpIntentLauncher implements SystemIntentLauncher {
@@ -442,6 +443,88 @@ void main() {
       );
       final msgs = await db.getMessagesForConversation(conv.id);
       expect(msgs.last.content, contains('Nenhuma tarefa foi removida'));
+    });
+
+    test('ChatService clears Vulkan sentinel, recovers to CPU on stale sentinel, and reloads on backend switch', () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final tempDir = await Directory.systemTemp.createTemp('lori_chat_vk_');
+      addTearDown(() async {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final modelFile = File('${tempDir.path}/qwen3-0.6b.gguf')
+        ..writeAsBytesSync([1, 2, 3]);
+
+      await db.upsertInstalledModel(
+        InstalledModelRecord(
+          id: 'qwen3-1.7b-q4km',
+          path: modelFile.path,
+          sizeBytes: 3,
+          status: InstalledModelStatus.ready,
+          downloadedBytes: 3,
+          downloadedAt: DateTime.now(),
+        ),
+      );
+      await db.setSetting(ComputeSettingsKeys.backendMode, 'vulkan');
+      await db.setSetting(ComputeSettingsKeys.gpuLayers, '16');
+      await db.setSetting(
+        ComputeSettingsKeys.vulkanLoadSentinel,
+        'stale-crash-sentinel',
+      );
+
+      final engine = FakeEngine(
+        tokenDelay: Duration.zero,
+        fakeProbeResult: const ComputeProbeResult(
+          vulkanAvailable: true,
+          devices: [
+            GpuDeviceSnapshot(
+              name: 'Vulkan0',
+              description: 'Adreno (TM) 740',
+              backendName: 'vulkan',
+              isSoftwareRenderer: false,
+            ),
+          ],
+        ),
+      );
+      final chatService = ChatService(
+        db: db,
+        engine: engine,
+        actionRouter: ActionRouter(
+          timeParser: PtBrTimeParser(),
+          intentLauncher: _NoOpIntentLauncher(),
+          dataStore: db,
+          timerService: LoriTimerService(),
+        ),
+      );
+
+      // 1. Stale sentinel forces recovery to CPU and clears sentinel
+      expect(await chatService.ensureActiveModelLoaded(), isNull);
+      expect(engine.lastLoadResult?.effectiveBackend, 'CPU');
+      expect(
+        await db.getSetting(ComputeSettingsKeys.backendMode),
+        'cpu',
+      );
+      expect(
+        await db.getSetting(ComputeSettingsKeys.vulkanLoadSentinel),
+        '',
+      );
+      expect(
+        await db.getSetting(ComputeSettingsKeys.vulkanBlockedReason),
+        isNotEmpty,
+      );
+
+      // 2. Reactivating Vulkan reloads engine cleanly with hybrid layers and clears sentinel
+      await db.setSetting(ComputeSettingsKeys.vulkanBlockedReason, '');
+      await db.setSetting(ComputeSettingsKeys.backendMode, 'vulkan');
+      await db.setSetting(ComputeSettingsKeys.gpuLayers, '16');
+
+      expect(await chatService.ensureActiveModelLoaded(), isNull);
+      expect(engine.lastLoadResult?.isVulkanActive, isTrue);
+      expect(engine.lastLoadResult?.resolvedGpuLayers, 16);
+      expect(
+        await db.getSetting(ComputeSettingsKeys.vulkanLoadSentinel),
+        '',
+      );
     });
   });
 }

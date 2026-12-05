@@ -24,6 +24,7 @@ class ModelSummaryCard extends StatefulWidget {
   final int contextLength;
   final String license;
   final double? measuredTokensPerSec;
+  final String? computeBackendLabel;
   final VoidCallback onActionTap;
 
   const ModelSummaryCard({
@@ -38,6 +39,7 @@ class ModelSummaryCard extends StatefulWidget {
     this.contextLength = 4096,
     this.license = 'Apache-2.0',
     this.measuredTokensPerSec,
+    this.computeBackendLabel,
     required this.onActionTap,
   });
 
@@ -167,6 +169,9 @@ class _ModelSummaryCardState extends State<ModelSummaryCard> {
                         _DetailChip('RAM mín.', '${widget.minRamMb} MB'),
                         _DetailChip('Contexto', '${widget.contextLength} tok'),
                         _DetailChip('Licença', widget.license),
+                        if (widget.computeBackendLabel != null &&
+                            widget.computeBackendLabel!.isNotEmpty)
+                          _DetailChip('Motor', widget.computeBackendLabel!),
                         if (widget.measuredTokensPerSec != null)
                           _DetailChip(
                             'Velocidade',
@@ -187,23 +192,51 @@ class _ModelSummaryCardState extends State<ModelSummaryCard> {
   Widget _buildStatusRow() {
     switch (widget.state) {
       case ModelSummaryState.installed:
-        return const Row(
-          mainAxisSize: MainAxisSize.min,
+        final backendText = widget.computeBackendLabel;
+        return Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(
-              Icons.check_circle_rounded,
-              color: LoriTokens.success,
-              size: 15,
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: LoriTokens.success,
+                  size: 15,
+                ),
+                SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    'Instalado',
+                    style: LoriTypography.installedLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                'Instalado',
-                style: LoriTypography.installedLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            if (backendText != null && backendText.isNotEmpty)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: LoriTokens.surfaceInputInner,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: LoriTokens.borderSubtle),
+                ),
+                child: Text(
+                  backendText,
+                  style: LoriTypography.messageTime.copyWith(
+                    fontSize: 11,
+                    color: LoriTokens.accentSoft,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
           ],
         );
       case ModelSummaryState.downloading:

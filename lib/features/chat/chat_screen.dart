@@ -141,13 +141,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           },
         );
         if (!mounted) return;
+        final loadResult = ref.read(llmEngineProvider).lastLoadResult;
+        final blockedReason =
+            await db.getSetting('vulkan_blocked_reason');
+        if (!mounted) return;
+        final String? bannerMsg = (blockedReason != null &&
+                blockedReason.trim().isNotEmpty)
+            ? blockedReason.trim()
+            : (loadResult?.fallbackTriggered == true
+                ? loadResult?.fallbackReasonPt
+                : null);
+
         if (err != null) {
-          setState(() => _chatStatus = ChatStatus.error);
+          setState(() {
+            _chatStatus = ChatStatus.error;
+            _fallbackBannerPt = bannerMsg;
+          });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(err)),
           );
         } else {
-          setState(() => _chatStatus = ChatStatus.idle);
+          setState(() {
+            _chatStatus = ChatStatus.idle;
+            _fallbackBannerPt = bannerMsg;
+          });
         }
       }
     } catch (_) {}
@@ -161,6 +178,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
+  String? _fallbackBannerPt;
+  bool _fallbackDismissed = false;
   bool _isNearBottom = true;
 
   void _scrollToBottom({bool force = true, bool animated = true}) {
@@ -523,6 +542,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           // 2b. Live controllable timer banner when a Lori timer is active/paused/finished
           _buildActiveTimerBanner(),
 
+          // 2c. Discrete banner when Vulkan fell back to CPU
+          if (_fallbackBannerPt != null && !_fallbackDismissed)
+            _buildComputeFallbackBanner(_fallbackBannerPt!),
+
           // 3. Message list
           Expanded(
             child: _messages.isEmpty
@@ -653,7 +676,57 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  Widget _buildComputeFallbackBanner(String message) {
+    return Container(
+      key: const Key('chat_compute_fallback_banner'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: LoriTokens.warning.withValues(alpha: 0.12),
+        border: const Border(
+          bottom: BorderSide(color: LoriTokens.borderSubtle, width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline_rounded,
+            size: 16,
+            color: LoriTokens.warning,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: LoriTypography.messageTime.copyWith(
+                color: LoriTokens.textPrimary,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 16,
+              color: LoriTokens.textHint,
+            ),
+            onPressed: () async {
+              setState(() => _fallbackDismissed = true);
+              await ref
+                  .read(appDatabaseProvider)
+                  .setSetting('vulkan_blocked_reason', '');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeader(BuildContext context) {
+    final loadResult = ref.read(llmEngineProvider).lastLoadResult;
     final (Color dotColor, String statusText) = switch (_chatStatus) {
       ChatStatus.loadingModel => (LoriTokens.warning, 'Carregando modelo…'),
       ChatStatus.generating => (LoriTokens.accent, 'Digitando…'),
@@ -707,6 +780,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (_hasModelInstalled &&
+                        _chatStatus != ChatStatus.error &&
+                        loadResult != null) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        key: const Key('chat_compute_backend_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: LoriTokens.surfaceInputInner,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: loadResult.isVulkanActive
+                                ? LoriTokens.borderAccent
+                                : LoriTokens.borderSubtle,
+                          ),
+                        ),
+                        child: Text(
+                          loadResult.compactBadgeLabel,
+                          style: LoriTypography.messageTime.copyWith(
+                            fontSize: 10.5,
+                            color: loadResult.isVulkanActive
+                                ? LoriTokens.accent
+                                : LoriTokens.textHint,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -731,7 +835,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 case 'clear':
                   _clearCurrentConversation();
                 case 'settings':
-                  context.push('/settings');
+                  context
+                      .push('/settings')
+                      .then((_) => _refreshModelStateAndPreload());
               }
             },
             itemBuilder: (context) => const [
