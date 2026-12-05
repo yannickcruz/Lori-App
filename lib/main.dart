@@ -10,6 +10,7 @@ import 'core/di/app_providers.dart';
 import 'core/theme/app_theme.dart';
 import 'features/about/about_screen.dart';
 import 'features/agenda/agenda_screen.dart';
+import 'features/benchmark/benchmark_screen.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/models/models_screen.dart';
@@ -54,6 +55,10 @@ final GoRouter _appRouter = GoRouter(
     GoRoute(
       path: '/settings',
       builder: (context, state) => const SettingsScreen(),
+    ),
+    GoRoute(
+      path: '/benchmark',
+      builder: (context, state) => const BenchmarkScreen(),
     ),
     GoRoute(
       path: '/about',

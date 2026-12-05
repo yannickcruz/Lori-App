@@ -12,6 +12,7 @@ import '../../data/hf/hf_client.dart';
 import '../../data/prefs/token_store.dart';
 import '../../data/storage/model_storage_service.dart';
 import '../../data/telemetry/device_telemetry_service.dart';
+import '../../domain/benchmark_service.dart';
 import '../../domain/chat_service.dart';
 import '../../domain/model_download_controller.dart';
 import '../../domain/model_manager.dart';
@@ -115,6 +116,13 @@ final chatServiceProvider = Provider<ChatService>((ref) {
     db: ref.watch(appDatabaseProvider),
     engine: ref.watch(llmEngineProvider),
     actionRouter: ref.watch(actionRouterProvider),
+  );
+});
+
+final benchmarkServiceProvider = Provider<BenchmarkService>((ref) {
+  return BenchmarkService(
+    engine: ref.watch(llmEngineProvider),
+    telemetryService: ref.watch(deviceTelemetryServiceProvider),
   );
 });
 
