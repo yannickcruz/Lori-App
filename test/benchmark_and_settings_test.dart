@@ -285,6 +285,20 @@ void main() {
       await tester.tap(vkModeFinder);
       await tester.pump();
 
+      final showStatsFinder =
+          find.byKey(const Key('settings_show_chat_stats_switch'));
+      await tester.scrollUntilVisible(
+        showStatsFinder,
+        -250,
+        scrollable: listScrollable,
+      );
+      await tester.ensureVisible(showStatsFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(showStatsFinder).value, isFalse);
+      await tester.tap(showStatsFinder);
+      await tester.pump();
+      expect(tester.widget<Switch>(showStatsFinder).value, isTrue);
+
       await tester.scrollUntilVisible(
         find.text('Salvar configurações'),
         250,
@@ -305,6 +319,10 @@ void main() {
       expect(
         await db.getSetting(ComputeSettingsKeys.gpuLayers),
         '16',
+      );
+      expect(
+        await db.getSetting(ComputeSettingsKeys.showChatStats),
+        'true',
       );
     });
 

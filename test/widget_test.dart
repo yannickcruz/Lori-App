@@ -14,10 +14,12 @@ import 'package:lori/data/db/app_database.dart';
 import 'package:lori/data/hf/hf_client.dart';
 import 'package:lori/data/prefs/token_store.dart';
 import 'package:lori/data/storage/model_storage_service.dart';
+import 'package:lori/data/telemetry/device_telemetry_service.dart';
 import 'package:lori/domain/model_download_controller.dart';
 import 'package:lori/domain/model_manager.dart';
 import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/domain/models/chat_models.dart';
+import 'package:lori/engine/compute_config.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/about/about_screen.dart';
 import 'package:lori/features/about/author_credits.dart';
@@ -832,7 +834,171 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Link do GitHub copiado!'), findsOneWidget);
     });
+
+    testWidgets(
+      'ChatScreen hides ChatStatsBar by default and shows compact stats header when show_chat_stats is enabled',
+      (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      late Directory tempDir;
+      late File modelFile;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('lori_chat_stats_');
+        modelFile = File('${tempDir.path}/Qwen3-0.6B-Q4_K_M.gguf')
+          ..writeAsBytesSync([1, 2, 3]);
+        await db.upsertInstalledModel(
+          InstalledModelRecord(
+            id: 'qwen3-0.6b-q4km',
+            path: modelFile.path,
+            sizeBytes: 3,
+            status: InstalledModelStatus.ready,
+            downloadedBytes: 3,
+            downloadedAt: DateTime.now(),
+          ),
+        );
+        await db.setSetting('active_model_id', 'qwen3-0.6b-q4km');
+        final conv = await db.ensureInitialConversation();
+        await db.insertMessage(
+          conversationId: conv.id,
+          role: MessageRole.user,
+          content: 'Qual o resumo do meu dia?',
+          status: MessageStatus.done,
+        );
+        await db.insertMessage(
+          conversationId: conv.id,
+          role: MessageRole.assistant,
+          content: 'Você tem duas tarefas pendentes hoje.',
+          status: MessageStatus.done,
+        );
+      });
+      addTearDown(() async {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final catalogRepo = CatalogRepository(
+        bundle: _FileCatalogBundle(File('assets/catalog.json').readAsStringSync()),
+      );
+      final storage = ModelStorageService(
+        publicDirResolver: () async => tempDir,
+        legacyDirResolver: () async => tempDir,
+        hasPermissionOverride: () async => true,
+      );
+
+      Widget buildChat(FakeEngine engine) {
+        return ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            llmEngineProvider.overrideWithValue(engine),
+            catalogRepositoryProvider.overrideWithValue(catalogRepo),
+            modelStorageServiceProvider.overrideWithValue(storage),
+            deviceTelemetryServiceProvider.overrideWithValue(
+              const _FakeStatsTelemetryService(
+                DeviceTelemetrySnapshot(
+                  processPssMb: 540,
+                  cpuTempCelsius: 43.2,
+                  batteryTempCelsius: 36.0,
+                ),
+              ),
+            ),
+            deviceCapabilityServiceProvider.overrideWithValue(
+              const DeviceCapabilityService(
+                overrideSpecs: DeviceSpecs(
+                  totalRamMb: 8192,
+                  freeDiskBytes: 20 * 1024 * 1024 * 1024,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: const ChatScreen(),
+          ),
+        );
+      }
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      // 1. Default (show_chat_stats off): stats header stays hidden
+      await tester.pumpWidget(
+        buildChat(FakeEngine(tokenDelay: Duration.zero)),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat_stats_header')), findsNothing);
+
+      // 2. Enable show_chat_stats and rebuild ChatScreen
+      await tester.runAsync(() async {
+        await db.setSetting(ComputeSettingsKeys.showChatStats, 'true');
+      });
+      final statsEngine = FakeEngine(tokenDelay: Duration.zero);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            llmEngineProvider.overrideWithValue(statsEngine),
+            catalogRepositoryProvider.overrideWithValue(catalogRepo),
+            modelStorageServiceProvider.overrideWithValue(storage),
+            deviceTelemetryServiceProvider.overrideWithValue(
+              const _FakeStatsTelemetryService(
+                DeviceTelemetrySnapshot(
+                  processPssMb: 540,
+                  cpuTempCelsius: 43.2,
+                  batteryTempCelsius: 36.0,
+                ),
+              ),
+            ),
+            deviceCapabilityServiceProvider.overrideWithValue(
+              const DeviceCapabilityService(
+                overrideSpecs: DeviceSpecs(
+                  totalRamMb: 8192,
+                  freeDiskBytes: 20 * 1024 * 1024 * 1024,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: const ChatScreen(key: ValueKey('chat_with_stats')),
+          ),
+        ),
+      );
+
+      for (int i = 0;
+          i < 25 &&
+              find.byKey(const Key('chat_stats_header')).evaluate().isEmpty;
+          i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('chat_stats_header')), findsOneWidget);
+      expect(find.textContaining('tok/s'), findsOneWidget);
+      expect(find.textContaining('Chat: '), findsOneWidget);
+      expect(find.textContaining('Perg: '), findsOneWidget);
+      expect(find.textContaining('CPU: 43.2°C'), findsOneWidget);
+      expect(find.textContaining('RAM: 540 MB'), findsOneWidget);
+      expect(find.textContaining('Qwen3 0.6B Q4_K_M'), findsOneWidget);
+    });
   });
+}
+
+class _FakeStatsTelemetryService implements DeviceTelemetryService {
+  final DeviceTelemetrySnapshot snapshot;
+  const _FakeStatsTelemetryService(this.snapshot);
+
+  @override
+  Future<DeviceTelemetrySnapshot> getSnapshot() async => snapshot;
 }
 
 class _FileCatalogBundle extends CachingAssetBundle {
