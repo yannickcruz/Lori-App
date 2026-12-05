@@ -674,7 +674,7 @@ void main() {
 
       // Collapse drawer on tap
       final expandFinder =
-          find.byKey(const Key('expand_quants_qwen3.5-2b-q4km')).first;
+          find.byKey(const Key('expand_quants_qwen3.5-4b-q4km')).first;
       await tester.ensureVisible(expandFinder);
       await tester.pumpAndSettle();
       await tester.tap(expandFinder);

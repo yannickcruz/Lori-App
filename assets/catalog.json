@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-04",
+  "updated_at": "2026-12-05",
   "models": [
     {
       "id": "qwen3-1.7b-q4km",
@@ -1097,7 +1097,7 @@
         "meta"
       ],
       "family": "Llama 3.2",
-      "family_order": 4,
+      "family_order": 6,
       "variant_label": "1B",
       "params_billions": 1.0,
       "quantization": "Q4_K_M",
@@ -1242,6 +1242,2227 @@
           "sha256": "c80cc062a721c267ec50fee83fe6b55d36fc7abe708392dbe22e16fbd42687e8",
           "min_ram_mb": 1900,
           "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5-4b-q4km",
+      "display_name": "Qwen3.5 4B Q4_K_M",
+      "repo": "unsloth/Qwen3.5-4B-GGUF",
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "size_bytes": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "min_ram_mb": 5200,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "disable",
+      "description_pt": "Qwen3.5 4B (~2,55 GB): alta qualidade em português para aparelhos com 8 GB+ de RAM.",
+      "tags": [
+        "qwen3.5",
+        "avançado"
+      ],
+      "family": "Qwen 3.5",
+      "family_order": 1,
+      "variant_label": "4B",
+      "params_billions": 4.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "qwen3.5-4b-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "Qwen3.5-4B-UD-Q8_K_XL.gguf",
+          "size_bytes": 5952048288,
+          "sha256": "e786a3c6570474c3885199bfb5adc54325aa7521a314e10b0aaefe16a54ba42f",
+          "min_ram_mb": 9200,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "Qwen3.5-4B-Q8_0.gguf",
+          "size_bytes": 4482403488,
+          "sha256": "10cc391b403021dd11c614679d2fd92f611c3681d29e29651b717316965d61e1",
+          "min_ram_mb": 7100,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "Qwen3.5-4B-UD-Q6_K_XL.gguf",
+          "size_bytes": 4145548448,
+          "sha256": "87f58d94410b81429268d8389a3d686e6c6bffecf7852772720fbea059cbbb9d",
+          "min_ram_mb": 6700,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "Qwen3.5-4B-Q6_K.gguf",
+          "size_bytes": 3525956768,
+          "sha256": "fdedd781c9ce676ab66b018ca247ff78e8a33c98098a822c1e2d5075e7718f66",
+          "min_ram_mb": 5800,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "Qwen3.5-4B-UD-Q5_K_XL.gguf",
+          "size_bytes": 3250869408,
+          "sha256": "b4c36a8e14a80c21bcab5a067ce342b2e70e28f60b4aa95ad12203fa17b87426",
+          "min_ram_mb": 5400,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "Qwen3.5-4B-Q5_K_M.gguf",
+          "size_bytes": 3143656608,
+          "sha256": "8814232b85594dcd46c50e5b8b29324a7efe9e746edbe8a3d1df3d3fce7aad39",
+          "min_ram_mb": 5300,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "Qwen3.5-4B-Q5_K_S.gguf",
+          "size_bytes": 3024934048,
+          "sha256": "161be121617c45ea247eae0fd4477d26f287a368b52702e3fc99c9bc52f23061",
+          "min_ram_mb": 5100,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+          "size_bytes": 2912109728,
+          "sha256": "b252c5610a42ca82d20fe2a12813e9d069eed89292907e26c783eeb0bc961bc7",
+          "min_ram_mb": 5000,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "Qwen3.5-4B-Q4_1.gguf",
+          "size_bytes": 2784416928,
+          "sha256": "af1fa652b5c78980b105a2ffef954bfa724bc4d69d2d44463e27c4f3c2953bbd",
+          "min_ram_mb": 4800,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "Qwen3.5-4B-Q4_K_M.gguf",
+          "size_bytes": 2740937888,
+          "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+          "min_ram_mb": 5200,
+          "is_default": true
+        },
+        {
+          "id": "qwen3.5-4b-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "Qwen3.5-4B-Q4_K_S.gguf",
+          "size_bytes": 2590430368,
+          "sha256": "27caeb0e4b999d92ce0a9fdbdd1a7ba5112908d9de125645883732274be2ea77",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "Qwen3.5-4B-Q4_0.gguf",
+          "size_bytes": 2583221408,
+          "sha256": "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "Qwen3.5-4B-IQ4_NL.gguf",
+          "size_bytes": 2579944608,
+          "sha256": "ff5c3e9740a5aa53f04fdf3b0b8cc75da556bf8948cdb19d61c512d3a43465d9",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "Qwen3.5-4B-IQ4_XS.gguf",
+          "size_bytes": 2477053088,
+          "sha256": "658a9e7e406deb06d0179755e3c14f6a82915a4be4962a2f92a64d948d2e572f",
+          "min_ram_mb": 4400,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "Qwen3.5-4B-UD-Q3_K_XL.gguf",
+          "size_bytes": 2436420768,
+          "sha256": "1874727e4bb6ac23fd0cd134ac6562d2759fe44f37fa68c55197b36526da4e37",
+          "min_ram_mb": 4300,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "Qwen3.5-4B-Q3_K_M.gguf",
+          "size_bytes": 2293388448,
+          "sha256": "d6981ab4d77ba712b48ef69d69042d75b5e39b9dce5fb5a5b054fd08e06afb95",
+          "min_ram_mb": 4100,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "Qwen3.5-4B-Q3_K_S.gguf",
+          "size_bytes": 2105791648,
+          "sha256": "7e2dd96b6141226b62fa88c775db06e0e9ff0aa84130805d7091a768868a3353",
+          "min_ram_mb": 3900,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "Qwen3.5-4B-UD-IQ3_XXS.gguf",
+          "size_bytes": 1949047968,
+          "sha256": "00aab66a2359a9afc52f0ab757e61f9be1656e6fcaba8468bd95579a8b2cbc40",
+          "min_ram_mb": 3600,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "Qwen3.5-4B-UD-Q2_K_XL.gguf",
+          "size_bytes": 1940825248,
+          "sha256": "79aa0b583c888976013002f66b9f617070d91cf8de6a09dc775983640ac59463",
+          "min_ram_mb": 3600,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "Qwen3.5-4B-UD-IQ2_M.gguf",
+          "size_bytes": 1759997088,
+          "sha256": "cb4c45ca42c0d7777667e94e3963f8e59e939b3665098328ce601feb5be129c1",
+          "min_ram_mb": 3400,
+          "is_default": false
+        },
+        {
+          "id": "qwen3.5-4b-ud-iq2xxs",
+          "label": "UD-IQ2_XXS",
+          "bits": 2,
+          "file": "Qwen3.5-4B-UD-IQ2_XXS.gguf",
+          "size_bytes": 1520217248,
+          "sha256": "4c1ba794e8d6098f4fb6482b4db6e880c80b5ee0b4c64d8668afaf9541163677",
+          "min_ram_mb": 3100,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "qwen3-4b-q4km",
+      "display_name": "Qwen3 4B Q4_K_M",
+      "repo": "unsloth/Qwen3-4B-GGUF",
+      "file": "Qwen3-4B-Q4_K_M.gguf",
+      "size_bytes": 2497281312,
+      "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+      "min_ram_mb": 5000,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "disable",
+      "description_pt": "Qwen3 4B (~2,33 GB): modelo sólido para tarefas longas e código em 8 GB+ de RAM.",
+      "tags": [
+        "qwen3",
+        "avançado"
+      ],
+      "family": "Qwen 3",
+      "family_order": 2,
+      "variant_label": "4B",
+      "params_billions": 4.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "qwen3-4b-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "Qwen3-4B-UD-Q8_K_XL.gguf",
+          "size_bytes": 5056700192,
+          "sha256": "93bc18247eac98a8265c80c78b1322a96cc9c83218351f5a6922fb9e6f8fb242",
+          "min_ram_mb": 7900,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "Qwen3-4B-Q8_0.gguf",
+          "size_bytes": 4280405792,
+          "sha256": "eed555233267a33c7e8ee31682762cc7751b3f6d224039086e0e846f05fffa5d",
+          "min_ram_mb": 6900,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "Qwen3-4B-UD-Q6_K_XL.gguf",
+          "size_bytes": 3658223392,
+          "sha256": "ac0767b5e9c9f16efe57ce422253a33747970c166c3131c4d4d59d20511f07e1",
+          "min_ram_mb": 6000,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "Qwen3-4B-Q6_K.gguf",
+          "size_bytes": 3306261792,
+          "sha256": "002b8b61c298976afc2c9c3ca65f9dbb28deba22c4b6381853dfaa92b5690022",
+          "min_ram_mb": 5500,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "Qwen3-4B-UD-Q5_K_XL.gguf",
+          "size_bytes": 2905253152,
+          "sha256": "bf8683da9e517b872859fdc8a0704a599021305380f5c08780c209b07ba26fe6",
+          "min_ram_mb": 5000,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "Qwen3-4B-Q5_K_M.gguf",
+          "size_bytes": 2889514272,
+          "sha256": "37edbd37f5b7a4d4e7a766400c57def1f790e809de03513b86bf11bb06979695",
+          "min_ram_mb": 4900,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "Qwen3-4B-Q5_K_S.gguf",
+          "size_bytes": 2823712032,
+          "sha256": "7bc3b33f8439ef774adc4665f61c8c31132056a8616db6227a6664397a42563a",
+          "min_ram_mb": 4900,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "Qwen3-4B-Q4_1.gguf",
+          "size_bytes": 2596629792,
+          "sha256": "deb1db47d2e12a719e3473a1b48d6474a48dc05c097650eab292058180be765a",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "Qwen3-4B-UD-Q4_K_XL.gguf",
+          "size_bytes": 2546341152,
+          "sha256": "f6e3fb6c2cdc869d16e66c719e94f2c02095d195967230e759a2d77fe814c71f",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "Qwen3-4B-Q4_K_M.gguf",
+          "size_bytes": 2497281312,
+          "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+          "min_ram_mb": 5000,
+          "is_default": true
+        },
+        {
+          "id": "qwen3-4b-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "Qwen3-4B-Q4_K_S.gguf",
+          "size_bytes": 2383310112,
+          "sha256": "78cea0ccfd5fd7af5761f7dfdeebd2ec8f04328be0f1e6f70e2213a6f1309bc9",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "Qwen3-4B-IQ4_NL.gguf",
+          "size_bytes": 2381344032,
+          "sha256": "51fa8380d1c9a7dd47876dbed6c963fffeceec54a0065feeb6a8f3c113e1a562",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "Qwen3-4B-Q4_0.gguf",
+          "size_bytes": 2375773472,
+          "sha256": "92f4a83cdfe691b216a949f915e47f35f0ed85b833aa03490c719160ac5cdf7a",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "Qwen3-4B-IQ4_XS.gguf",
+          "size_bytes": 2270752032,
+          "sha256": "82aa8394fd5b43eea0c287c88ae932b22f90e192e1288cff94bc39e2d5a97c01",
+          "min_ram_mb": 4100,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "Qwen3-4B-UD-Q3_K_XL.gguf",
+          "size_bytes": 2131692832,
+          "sha256": "fd11f2a0741a8bad10d6892bac438326460844c09d8eaeb27419fb89360c8f55",
+          "min_ram_mb": 3900,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "Qwen3-4B-Q3_K_M.gguf",
+          "size_bytes": 2075618592,
+          "sha256": "e78ff54a67f3b3f57e637fbf0770d5b73c1e215ea7c0153980f1e8140c2b2486",
+          "min_ram_mb": 3800,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "Qwen3-4B-Q3_K_S.gguf",
+          "size_bytes": 1886997792,
+          "sha256": "0f16e5ebc31514dbdb0e0c736ed6d28c2b086de689afb0f1ab1f7a2ad2eff43e",
+          "min_ram_mb": 3600,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "Qwen3-4B-UD-IQ3_XXS.gguf",
+          "size_bytes": 1674376992,
+          "sha256": "f288d0748fca57526304df6e4648b126f7e900ef48b4adbea4ac553063593306",
+          "min_ram_mb": 3300,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "Qwen3-4B-UD-Q2_K_XL.gguf",
+          "size_bytes": 1695724832,
+          "sha256": "a09c9695db755e5f3896b20323f16eb79554be6ad4637ef9787245bc212b53d7",
+          "min_ram_mb": 3300,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-q2k",
+          "label": "Q2_K",
+          "bits": 2,
+          "file": "Qwen3-4B-Q2_K.gguf",
+          "size_bytes": 1669500192,
+          "sha256": "a5f2398927fa06fe12074aa39086004300185b82de53a1d2623b0f015e3881b0",
+          "min_ram_mb": 3300,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "Qwen3-4B-UD-IQ2_M.gguf",
+          "size_bytes": 1532931872,
+          "sha256": "c9ae27462f4edf0fdce39d41f6c129be7907d1c4ebe26c1298b30bc1bbac6c9f",
+          "min_ram_mb": 3100,
+          "is_default": false
+        },
+        {
+          "id": "qwen3-4b-ud-iq2xxs",
+          "label": "UD-IQ2_XXS",
+          "bits": 2,
+          "file": "Qwen3-4B-UD-IQ2_XXS.gguf",
+          "size_bytes": 1255345952,
+          "sha256": "2c41173a2bcd7a5c1f53524cb0efef1f5ee647523d8c1988be71a943d9a70e5c",
+          "min_ram_mb": 2700,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "gemma-4-e2b-it-q4km",
+      "display_name": "Gemma 4 E2B Q4_K_M",
+      "repo": "unsloth/gemma-4-E2B-it-GGUF",
+      "file": "gemma-4-E2B-it-Q4_K_M.gguf",
+      "size_bytes": 3106738272,
+      "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+      "min_ram_mb": 5400,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "none",
+      "description_pt": "Gemma 4 E2B (~2,89 GB): arquitetura compacta com embeddings estendidos para 8 GB+ de RAM.",
+      "tags": [
+        "gemma4",
+        "avançado"
+      ],
+      "family": "Gemma 4",
+      "family_order": 4,
+      "variant_label": "E2B",
+      "params_billions": 2.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "gemma-4-e2b-it-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "gemma-4-E2B-it-UD-Q8_K_XL.gguf",
+          "size_bytes": 5282807904,
+          "sha256": "ea689103802cf7edb3b3e7d606f96ee649d7e693d1bfb23a9ab507005dae4b8b",
+          "min_ram_mb": 8300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "gemma-4-E2B-it-Q8_0.gguf",
+          "size_bytes": 5048352864,
+          "sha256": "605d3c2647d7c58c1e4b5375ccb5702acf94c2611b4c8d4877812f8fdd32d053",
+          "min_ram_mb": 7900,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "gemma-4-E2B-it-UD-Q6_K_XL.gguf",
+          "size_bytes": 4710088800,
+          "sha256": "ae15474bc78f68c6a44bd17cad32f672b9501d90c4a0eed2fceeb6878ed530c5",
+          "min_ram_mb": 7500,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "gemma-4-E2B-it-Q6_K.gguf",
+          "size_bytes": 4501721184,
+          "sha256": "f7b8980ecc1c115898fd8d9a3d421d90becbac984194a44b478669c26815843d",
+          "min_ram_mb": 7200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "gemma-4-E2B-it-UD-Q5_K_XL.gguf",
+          "size_bytes": 4294176864,
+          "sha256": "47c7dd43f7223dd4cf8bfa5fe73b4eaaa9e91f286d7b29e7a60e9b747e7a2b63",
+          "min_ram_mb": 6900,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "gemma-4-E2B-it-Q5_K_M.gguf",
+          "size_bytes": 3356037216,
+          "sha256": "90293b8cdaf9c973012bf4df8a1e92bde7d74ad66a4fe56cf905ccd563d660c5",
+          "min_ram_mb": 5600,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "gemma-4-E2B-it-Q5_K_S.gguf",
+          "size_bytes": 3321151584,
+          "sha256": "59ee07249d5cfebc1a48e91d0708749aa5db30ad9cf2ce20b2844712a863a954",
+          "min_ram_mb": 5500,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+          "size_bytes": 3184496736,
+          "sha256": "b52f438017efaec5debf1c0d8be690571e212a07c312f1102bbce927258cfc32",
+          "min_ram_mb": 5400,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "gemma-4-E2B-it-Q4_1.gguf",
+          "size_bytes": 3154919520,
+          "sha256": "685edef66ca3e6a59ff4a7df936aa003dca076c4e6bf0c47db3c45eadb757188",
+          "min_ram_mb": 5300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "gemma-4-E2B-it-Q4_K_M.gguf",
+          "size_bytes": 3106738272,
+          "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+          "min_ram_mb": 5400,
+          "is_default": true
+        },
+        {
+          "id": "gemma-4-e2b-it-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "gemma-4-E2B-it-Q4_K_S.gguf",
+          "size_bytes": 3043934304,
+          "sha256": "96ee1ee1d562be52dbbc4c12694ed67de8c6ae09451d420fed7d067e552c25cb",
+          "min_ram_mb": 5200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "gemma-4-E2B-it-Q4_0.gguf",
+          "size_bytes": 3041378400,
+          "sha256": "31d3a3c630d4e71a7416498c42660dd3805066948acaec76a47e1ffac7010132",
+          "min_ram_mb": 5200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "gemma-4-E2B-it-IQ4_NL.gguf",
+          "size_bytes": 3041083488,
+          "sha256": "1f8420eb4d8a793f9d864b0bad9b5c3cdb71bf32ea8902986da82ccbd5604094",
+          "min_ram_mb": 5200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "gemma-4-E2B-it-IQ4_XS.gguf",
+          "size_bytes": 2983944288,
+          "sha256": "c149620926221669c4941ae6dac259953cc729c48e4a4edb69e9807b782fd1e3",
+          "min_ram_mb": 5100,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "gemma-4-E2B-it-UD-Q3_K_XL.gguf",
+          "size_bytes": 2923782240,
+          "sha256": "5b31419a03610fb8d8e80b3cd1e27e2898c601c71ca7d2637076b870d0e6dfd1",
+          "min_ram_mb": 5000,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "gemma-4-E2B-it-Q3_K_M.gguf",
+          "size_bytes": 2536786016,
+          "sha256": "086e2f5ba85057f8f19712e3160a644728f74f323c9feeac4cd73fab11b43085",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "gemma-4-E2B-it-Q3_K_S.gguf",
+          "size_bytes": 2445652064,
+          "sha256": "80d155f647d3a896669b1d1605b494b97ee9dbd1dcafd27957394134c280d270",
+          "min_ram_mb": 4300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "gemma-4-E2B-it-UD-IQ3_XXS.gguf",
+          "size_bytes": 2372993120,
+          "sha256": "7d307b29d861d88f532e9c5d7593b20e326379599a1a3742cb9c4616eb81758a",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "gemma-4-E2B-it-UD-Q2_K_XL.gguf",
+          "size_bytes": 2403614816,
+          "sha256": "2bfeb49803da8db274b3fbac3c1d471903be64d382c237c6f509ccaa9cc141a2",
+          "min_ram_mb": 4300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-4-e2b-it-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "gemma-4-E2B-it-UD-IQ2_M.gguf",
+          "size_bytes": 2290860128,
+          "sha256": "3d95ada2a122c9c0b42803317239b64b262ac9226a307ff895b3d87eec0c2acd",
+          "min_ram_mb": 4100,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "gemma-3-4b-it-q4km",
+      "display_name": "Gemma 3 4B Q4_K_M",
+      "repo": "unsloth/gemma-3-4b-it-GGUF",
+      "file": "gemma-3-4b-it-Q4_K_M.gguf",
+      "size_bytes": 2489894016,
+      "sha256": "04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19",
+      "min_ram_mb": 5000,
+      "context_length": 4096,
+      "license": "Gemma",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "none",
+      "description_pt": "Gemma 3 4B (~2,32 GB): modelo instrucional versátil do Google para 8 GB+ de RAM.",
+      "tags": [
+        "gemma3",
+        "avançado"
+      ],
+      "family": "Gemma 3",
+      "family_order": 5,
+      "variant_label": "4B",
+      "params_billions": 4.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "gemma-3-4b-it-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "gemma-3-4b-it-UD-Q8_K_XL.gguf",
+          "size_bytes": 5165205376,
+          "sha256": "76927465f1dcf991903ea4a47562bf9274a9f51ad05c981c74f0dfb44679ac57",
+          "min_ram_mb": 8100,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "gemma-3-4b-it-Q8_0.gguf",
+          "size_bytes": 4130402176,
+          "sha256": "81bf0583ab5bad155a5a3b15d155a880a1a1e4f7de2de5c06f10f64ac49f8336",
+          "min_ram_mb": 6700,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "gemma-3-4b-it-UD-Q6_K_XL.gguf",
+          "size_bytes": 3566628736,
+          "sha256": "3c01c59551f0f56976827852dd30d6a36cd4535db0fc7e2da6c62759edc1d46b",
+          "min_ram_mb": 5900,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "gemma-3-4b-it-Q6_K.gguf",
+          "size_bytes": 3190740096,
+          "sha256": "df3fb9a1449296d26258c0771d5280ceb71559ad98e2db658799a05218ed9fa1",
+          "min_ram_mb": 5400,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "gemma-3-4b-it-UD-Q5_K_XL.gguf",
+          "size_bytes": 2836231296,
+          "sha256": "e540df85f0c29966972d1ba6cd74aab44c7fc87c9df300f05656ee8d8f67c42c",
+          "min_ram_mb": 4900,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "gemma-3-4b-it-Q5_K_M.gguf",
+          "size_bytes": 2829698176,
+          "sha256": "974e5c2f13c321fc3258b6fbf2ce326a09d8ace511aa6846df1db62baf7df7d4",
+          "min_ram_mb": 4900,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "gemma-3-4b-it-Q5_K_S.gguf",
+          "size_bytes": 2764592256,
+          "sha256": "bc24cc4af7f37d9de1dccdfe563d8f88e85891d53e258d5ebee25d19702f505b",
+          "min_ram_mb": 4800,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "gemma-3-4b-it-Q4_1.gguf",
+          "size_bytes": 2564052096,
+          "sha256": "6e39f49c0a5efb1d987ae74cb757f0cb742b9cf2bfea8b78ceb3555088d4c3a6",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "gemma-3-4b-it-UD-Q4_K_XL.gguf",
+          "size_bytes": 2544288896,
+          "sha256": "c05bd745da387bf9200ffa7070665305d886d5093638c4f8b6c3862ea26ca8aa",
+          "min_ram_mb": 4500,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "gemma-3-4b-it-Q4_K_M.gguf",
+          "size_bytes": 2489894016,
+          "sha256": "04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19",
+          "min_ram_mb": 5000,
+          "is_default": true
+        },
+        {
+          "id": "gemma-3-4b-it-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "gemma-3-4b-it-Q4_K_S.gguf",
+          "size_bytes": 2377929856,
+          "sha256": "c0c953884b42761ae320c07258c41cd196c0ce7207cbc93a7a25eeca22802247",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "gemma-3-4b-it-Q4_0.gguf",
+          "size_bytes": 2370065536,
+          "sha256": "a3aa2db653fc95923d76e5d9039861d56f10dfb3c906afe6bcf8f72340ef2cbf",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "gemma-3-4b-it-IQ4_NL.gguf",
+          "size_bytes": 2363511936,
+          "sha256": "e877abfe59690fb29bc12b47dd0731898900d1c194aa208359a490b39bd0554d",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "gemma-3-4b-it-IQ4_XS.gguf",
+          "size_bytes": 2263241856,
+          "sha256": "5afc930350e5578ab83cf25c4cbac7eef422852bfa1169a438b40fce059306ec",
+          "min_ram_mb": 4100,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "gemma-3-4b-it-UD-Q3_K_XL.gguf",
+          "size_bytes": 2150929536,
+          "sha256": "37b7a0afffe5c39058bb08b4df581af40209a51682a2076b65d925000237cade",
+          "min_ram_mb": 3900,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "gemma-3-4b-it-Q3_K_M.gguf",
+          "size_bytes": 2098459776,
+          "sha256": "cd0dc2ce517f0c2764a7a7d1274c935335fa56092bb62b39e06546fb599c382d",
+          "min_ram_mb": 3900,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "gemma-3-4b-it-Q3_K_S.gguf",
+          "size_bytes": 1937364096,
+          "sha256": "52e835a8a7ec040f18eafd53582957627d973af1555fc4fb6cc2d15a58076ede",
+          "min_ram_mb": 3600,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "gemma-3-4b-it-UD-IQ3_XXS.gguf",
+          "size_bytes": 1710751616,
+          "sha256": "31c2e68af523bdd83aa572714950d8359b52559f1b800420f3f20727aa6272d4",
+          "min_ram_mb": 3300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "gemma-3-4b-it-UD-Q2_K_XL.gguf",
+          "size_bytes": 1769407616,
+          "sha256": "ccdbed9fddd87b82a1204eac86fa948c4c1f4d22285367fb0b404ff139f2c0ad",
+          "min_ram_mb": 3400,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-q2k",
+          "label": "Q2_K",
+          "bits": 2,
+          "file": "gemma-3-4b-it-Q2_K.gguf",
+          "size_bytes": 1729164416,
+          "sha256": "6bb299a8fae8c3ad385e898a1121e9eff8371d9c50b32756ddd710abf43bc235",
+          "min_ram_mb": 3300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "gemma-3-4b-it-UD-IQ2_M.gguf",
+          "size_bytes": 1565015936,
+          "sha256": "1e05f1b7cdbad688eba31c4ea74b52a7676736bb5c03a8689f84171d71f22e8e",
+          "min_ram_mb": 3100,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-4b-it-ud-iq2xxs",
+          "label": "UD-IQ2_XXS",
+          "bits": 2,
+          "file": "gemma-3-4b-it-UD-IQ2_XXS.gguf",
+          "size_bytes": 1342275456,
+          "sha256": "1fc6bb12a7385a473cb6cd9768e6ff6ab965c087b13486fc00c1a0a527d0bbef",
+          "min_ram_mb": 2800,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "gemma-3-270m-it-q4km",
+      "display_name": "Gemma 3 270M Q4_K_M",
+      "repo": "unsloth/gemma-3-270m-it-GGUF",
+      "file": "gemma-3-270m-it-Q4_K_M.gguf",
+      "size_bytes": 253115424,
+      "sha256": "b1baabd6b729e4041822220d3e648e00d99cac5df86b10dffb77bcccf0688e39",
+      "min_ram_mb": 1500,
+      "context_length": 4096,
+      "license": "Gemma",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "none",
+      "description_pt": "Gemma 3 270M (~241 MB): ultra-leve e muito rápido para aparelhos básicos ou pouca memória.",
+      "tags": [
+        "gemma3",
+        "leve"
+      ],
+      "family": "Gemma 3",
+      "family_order": 5,
+      "variant_label": "270M",
+      "params_billions": 0.27,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "gemma-3-270m-it-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "gemma-3-270m-it-UD-Q8_K_XL.gguf",
+          "size_bytes": 471104544,
+          "sha256": "0c19ebe95a4835428f928fc839c1a56e9ba3fda615c35b4bef702c03cd9edd35",
+          "min_ram_mb": 1600,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "gemma-3-270m-it-Q8_0.gguf",
+          "size_bytes": 291546144,
+          "sha256": "d156a5159f2f79c1b1d53c7c1cc20f1ff28ab8d00f17a292620aad13399b9698",
+          "min_ram_mb": 1400,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "gemma-3-270m-it-UD-Q6_K_XL.gguf",
+          "size_bytes": 286149664,
+          "sha256": "ffaab08a1180bcc9b0f75dc7f9422a9a81ebef0c8534ddc2eed658fbc089f638",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "gemma-3-270m-it-Q6_K.gguf",
+          "size_bytes": 282975264,
+          "sha256": "9826846190dea7bdd334fb834d5a1d3b8bf95b14a9833fe792e0abbc49b4927f",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "gemma-3-270m-it-Q5_K_M.gguf",
+          "size_bytes": 260027424,
+          "sha256": "0d29b1a23a4cb1f14fda28c9e63563fa4bbefb6f34db4f7e873bb72edd932b00",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "gemma-3-270m-it-UD-Q5_K_XL.gguf",
+          "size_bytes": 260027424,
+          "sha256": "f871ebed9cfab0312d4a3335e9c7183a508a580035ebaead5214fb4f6798cc02",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "gemma-3-270m-it-Q5_K_S.gguf",
+          "size_bytes": 257999904,
+          "sha256": "f5677fd416ed2449fa3a3f897f44832b2f10ffbdcfc882b18fe688e1e9cc3a64",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "gemma-3-270m-it-UD-Q4_K_XL.gguf",
+          "size_bytes": 253934624,
+          "sha256": "e5420636e0cbfee24051ff22e9719380a3a93207a472edb18dd0c89a95f6ef80",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "gemma-3-270m-it-Q4_K_M.gguf",
+          "size_bytes": 253115424,
+          "sha256": "b1baabd6b729e4041822220d3e648e00d99cac5df86b10dffb77bcccf0688e39",
+          "min_ram_mb": 1500,
+          "is_default": true
+        },
+        {
+          "id": "gemma-3-270m-it-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "gemma-3-270m-it-Q4_K_S.gguf",
+          "size_bytes": 249889824,
+          "sha256": "6da200f95dc8171a994ea7e3143c6476ac78c08c38e1de8c1d99eab8f02cbefd",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "gemma-3-270m-it-Q4_1.gguf",
+          "size_bytes": 247677984,
+          "sha256": "bcb89e49851a86649fcd738caebcbe277fe1026e4e274ade27af9ce582d2d79b",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "gemma-3-270m-it-IQ4_NL.gguf",
+          "size_bytes": 241964064,
+          "sha256": "cf9eb591180d2a8c8f950f3c31da02f9c441aaa9b4400b820a39d6bba2b994b5",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "gemma-3-270m-it-Q4_0.gguf",
+          "size_bytes": 241574944,
+          "sha256": "e479ea2962bdcdc7e6321b91148b9ac2f516f649e0921412561d4936aadef158",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "gemma-3-270m-it-IQ4_XS.gguf",
+          "size_bytes": 240858144,
+          "sha256": "65eb71797c24990014612b9e9eaf6cdc79e30a7d422d82f8df18290963615b7a",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "gemma-3-270m-it-UD-Q3_K_XL.gguf",
+          "size_bytes": 242619424,
+          "sha256": "04ad2e315350d89847cf37d1669666abcee93805f8191820d3c635e0027b52d1",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "gemma-3-270m-it-Q3_K_M.gguf",
+          "size_bytes": 241964064,
+          "sha256": "14b1dcacf25a16af1ee57e9203c016c392cc6fcbee1444ab083c7df77f50abf8",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "gemma-3-270m-it-Q3_K_S.gguf",
+          "size_bytes": 236710944,
+          "sha256": "7e584320490e39647a4d18fe5bf56349175d2a72106fa714bbf2dd2fea17f2ca",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "gemma-3-270m-it-UD-IQ3_XXS.gguf",
+          "size_bytes": 184517664,
+          "sha256": "a406b0dbc761a841c522146168b4bd0589bcb739c444f45356105715d438d126",
+          "min_ram_mb": 1200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "gemma-3-270m-it-UD-Q2_K_XL.gguf",
+          "size_bytes": 237745184,
+          "sha256": "ea6bf04551728f7289100987dbc75799797f042dd80ba113fad6f3c02b903d73",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-q2k",
+          "label": "Q2_K",
+          "bits": 2,
+          "file": "gemma-3-270m-it-Q2_K.gguf",
+          "size_bytes": 237079584,
+          "sha256": "068e49b136fc2acc5f90e29452be854ab68cc6b0bc76c725eb5858cf27bc1984",
+          "min_ram_mb": 1300,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "gemma-3-270m-it-UD-IQ2_M.gguf",
+          "size_bytes": 182787104,
+          "sha256": "08b4c8b88efb38ea0b59aa0dd4c8259ada515fd66448136df737a273b7da2d47",
+          "min_ram_mb": 1200,
+          "is_default": false
+        },
+        {
+          "id": "gemma-3-270m-it-ud-iq2xxs",
+          "label": "UD-IQ2_XXS",
+          "bits": 2,
+          "file": "gemma-3-270m-it-UD-IQ2_XXS.gguf",
+          "size_bytes": 180104224,
+          "sha256": "8da08e4459fbeafd30851c831cbd48e1a8d931c469594d4178492ea2c0a9f655",
+          "min_ram_mb": 1200,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "smollm3-3b-q4km",
+      "display_name": "SmolLM3 3B Q4_K_M",
+      "repo": "unsloth/SmolLM3-3B-GGUF",
+      "file": "SmolLM3-3B-Q4_K_M.gguf",
+      "size_bytes": 1915306528,
+      "sha256": "4de907d2d388a5508fb7cb443a06effe14cce3518b0a78d3bdd9e74d9edce989",
+      "min_ram_mb": 4200,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "disable",
+      "description_pt": "SmolLM3 3B (~1,78 GB): modelo compacto da Hugging Face com bom equilíbrio entre velocidade e qualidade.",
+      "tags": [
+        "smollm3",
+        "equilibrado"
+      ],
+      "family": "SmolLM3",
+      "family_order": 7,
+      "variant_label": "3B",
+      "params_billions": 3.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "smollm3-3b-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "SmolLM3-3B-UD-Q8_K_XL.gguf",
+          "size_bytes": 3898823200,
+          "sha256": "c0208a078cd32ada1ed8f6f4f9fa5e99475743d909cf9582c7a1ecc5690bf3b3",
+          "min_ram_mb": 6300,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "SmolLM3-3B-Q8_0.gguf",
+          "size_bytes": 3275575840,
+          "sha256": "5bd828e684d883459a03ce1eec9dc9044345c6da64075d9ae7e890dedc68de28",
+          "min_ram_mb": 5500,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "SmolLM3-3B-UD-Q6_K_XL.gguf",
+          "size_bytes": 2758529568,
+          "sha256": "35aed16bd523a4903a3c2c23f2c5462e00f844ef55fe5682f9b06e5805c90391",
+          "min_ram_mb": 4800,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "SmolLM3-3B-Q6_K.gguf",
+          "size_bytes": 2530861600,
+          "sha256": "e11c5af94a7beb95dc1352f8395d47a50ea12d017f979e29945b08e496f9096b",
+          "min_ram_mb": 4400,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "SmolLM3-3B-UD-Q5_K_XL.gguf",
+          "size_bytes": 2214707744,
+          "sha256": "20fed5f48105193ec3699265f42f25082b9b461fbda89263671d0a0cb4bd19e4",
+          "min_ram_mb": 4000,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "SmolLM3-3B-Q5_K_M.gguf",
+          "size_bytes": 2213757472,
+          "sha256": "b8018a9870aa26be4f61f7b8bbc100c11750104b27de3578cc39f2f88cc8b229",
+          "min_ram_mb": 4000,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "SmolLM3-3B-Q5_K_S.gguf",
+          "size_bytes": 2157355552,
+          "sha256": "2db91708a0e3787e4fe87816532d78fdcce0ec72eb727131622e0d06a96abc6c",
+          "min_ram_mb": 3900,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "SmolLM3-3B-Q4_1.gguf",
+          "size_bytes": 1981588000,
+          "sha256": "7b4219fcea8f7390751e2a133c738fc68beefd416303adeecbbb8bbe98e71653",
+          "min_ram_mb": 3700,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "SmolLM3-3B-UD-Q4_K_XL.gguf",
+          "size_bytes": 1940419104,
+          "sha256": "305234462409d659233b0ea75fd1e070cc28d5add7d0480f2db02387679e3d0c",
+          "min_ram_mb": 3600,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "SmolLM3-3B-Q4_K_M.gguf",
+          "size_bytes": 1915306528,
+          "sha256": "4de907d2d388a5508fb7cb443a06effe14cce3518b0a78d3bdd9e74d9edce989",
+          "min_ram_mb": 4200,
+          "is_default": true
+        },
+        {
+          "id": "smollm3-3b-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "SmolLM3-3B-Q4_K_S.gguf",
+          "size_bytes": 1817616928,
+          "sha256": "029fe4799ac58710ab909adbd4b861cf95684afeb6ac00dbe926f6fc4caadda2",
+          "min_ram_mb": 3500,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "SmolLM3-3B-Q4_0.gguf",
+          "size_bytes": 1811456544,
+          "sha256": "7077558daebcbb2b598aef526e420f82517d766084aff0e03950c56b86429622",
+          "min_ram_mb": 3500,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "SmolLM3-3B-IQ4_NL.gguf",
+          "size_bytes": 1810539040,
+          "sha256": "7448f197e76fc311f322367e460ddd9a309dfaff945fbb5477edc00ca884ccab",
+          "min_ram_mb": 3500,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "SmolLM3-3B-IQ4_XS.gguf",
+          "size_bytes": 1723834912,
+          "sha256": "c1ab400f2c4375d3c949af0d6ea4ef4ac71691430bb8b9d92af887a400ee7306",
+          "min_ram_mb": 3300,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "SmolLM3-3B-UD-Q3_K_XL.gguf",
+          "size_bytes": 1611305504,
+          "sha256": "a46546442c25f6689a7df768fc5a5c66a0d5cf1d67d8211029ea47b435ab3934",
+          "min_ram_mb": 3200,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "SmolLM3-3B-Q3_K_M.gguf",
+          "size_bytes": 1571070496,
+          "sha256": "d9709768b02f4952ddea7481e34c0950a98a41229b1653d5a4476f7cf525f815",
+          "min_ram_mb": 3100,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "SmolLM3-3B-Q3_K_S.gguf",
+          "size_bytes": 1432314400,
+          "sha256": "e723e59cae777b4d1811bbb2d3fc07e97e243f4cbfc2e170288e2ff01d8b8073",
+          "min_ram_mb": 2900,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "SmolLM3-3B-UD-IQ3_XXS.gguf",
+          "size_bytes": 1285218848,
+          "sha256": "ea1b75753dceb76c48f15a55f199815cd7651fc6d66592bf57101815534e5081",
+          "min_ram_mb": 2700,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "SmolLM3-3B-UD-Q2_K_XL.gguf",
+          "size_bytes": 1286296096,
+          "sha256": "cb017b3388c278f44b37602f2a2a564d18f21f8b0c51dad468112c351ece2e83",
+          "min_ram_mb": 2700,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-q2k",
+          "label": "Q2_K",
+          "bits": 2,
+          "file": "SmolLM3-3B-Q2_K.gguf",
+          "size_bytes": 1253302816,
+          "sha256": "9d7d2b79c7cfc77618bc9b5488f75c62b02a1076b12232d80dbec16878c95683",
+          "min_ram_mb": 2700,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "SmolLM3-3B-UD-IQ2_M.gguf",
+          "size_bytes": 1150607904,
+          "sha256": "84feae2f688ba00bda39e5d41a1c1a3048494a168b223d454c05aa6147a2316a",
+          "min_ram_mb": 2500,
+          "is_default": false
+        },
+        {
+          "id": "smollm3-3b-ud-iq2xxs",
+          "label": "UD-IQ2_XXS",
+          "bits": 2,
+          "file": "SmolLM3-3B-UD-IQ2_XXS.gguf",
+          "size_bytes": 955159072,
+          "sha256": "7de8576f0723f22b2e4510646c45caa046e9cd352563cababe63e13c4f6553c5",
+          "min_ram_mb": 2300,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "granite-4.1-3b-q4km",
+      "display_name": "Granite 4.1 3B Q4_K_M",
+      "repo": "unsloth/granite-4.1-3b-GGUF",
+      "file": "granite-4.1-3b-Q4_K_M.gguf",
+      "size_bytes": 2099502400,
+      "sha256": "ac08a622126e1feec0e3ae6b08505c8ecdd90d9d4002f07ac8820fd6169eb979",
+      "min_ram_mb": 4300,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "none",
+      "description_pt": "Granite 4.1 3B (~1,96 GB): modelo da IBM focado em instruções objetivas e produtividade.",
+      "tags": [
+        "granite",
+        "produtividade"
+      ],
+      "family": "Granite 4.1",
+      "family_order": 8,
+      "variant_label": "3B",
+      "params_billions": 3.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "granite-4.1-3b-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "granite-4.1-3b-UD-Q8_K_XL.gguf",
+          "size_bytes": 4284472640,
+          "sha256": "62cf99238c868b684c52530d184a23ff84a7ed83311730872127c0005f8cecbf",
+          "min_ram_mb": 6900,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "granite-4.1-3b-Q8_0.gguf",
+          "size_bytes": 3619691840,
+          "sha256": "82adafd4fbac04468c905e6d259a1bf051819804ed2c055c2831f1ef786af5a9",
+          "min_ram_mb": 6000,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "granite-4.1-3b-UD-Q6_K_XL.gguf",
+          "size_bytes": 3048299840,
+          "sha256": "5a347918b50b6a504924ef3d27c52e161e590f32eca0561465abd79dd0db00de",
+          "min_ram_mb": 5200,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "granite-4.1-3b-Q6_K.gguf",
+          "size_bytes": 2795617600,
+          "sha256": "f89aded07b4627f2fe2c23550423d0be6fe258e85182d448762699d32aa30850",
+          "min_ram_mb": 4800,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "granite-4.1-3b-UD-Q5_K_XL.gguf",
+          "size_bytes": 2453939520,
+          "sha256": "390ad46424283bc324e56ecbc338b62982bfb71579bd193948b886855935d38b",
+          "min_ram_mb": 4300,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "granite-4.1-3b-Q5_K_M.gguf",
+          "size_bytes": 2437012800,
+          "sha256": "7523bca3236c3dc919dc08a9f927e7609733dd1fc9a87ad32ac72d6c99af15b5",
+          "min_ram_mb": 4300,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "granite-4.1-3b-Q5_K_S.gguf",
+          "size_bytes": 2377825600,
+          "sha256": "66c1df3a4e94d7966d0278afe081d554bacf7c5b42feecd7752fdcac2c79b581",
+          "min_ram_mb": 4200,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "granite-4.1-3b-Q4_1.gguf",
+          "size_bytes": 2181217600,
+          "sha256": "19485ff164af69c0db08dbe7953540e6d171efe5ea4a8b87697be7dc143c7823",
+          "min_ram_mb": 4000,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "granite-4.1-3b-UD-Q4_K_XL.gguf",
+          "size_bytes": 2152381760,
+          "sha256": "cc613f0c8d0c56bf6bb455d84f52f48f5cb64eb1dab1cc938167176a9ab3a4af",
+          "min_ram_mb": 3900,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "granite-4.1-3b-Q4_K_M.gguf",
+          "size_bytes": 2099502400,
+          "sha256": "ac08a622126e1feec0e3ae6b08505c8ecdd90d9d4002f07ac8820fd6169eb979",
+          "min_ram_mb": 4300,
+          "is_default": true
+        },
+        {
+          "id": "granite-4.1-3b-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "granite-4.1-3b-Q4_K_S.gguf",
+          "size_bytes": 1998372160,
+          "sha256": "b054d1deb804080bd8e13f5e8876d9124149c611f77b4ffb9c01c8f9821e76a5",
+          "min_ram_mb": 3700,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "granite-4.1-3b-IQ4_NL.gguf",
+          "size_bytes": 1991163200,
+          "sha256": "0aedd3e50b7fea74cce507d29eef1155a789b4c8d5b32b8b7c22bb0f807475e5",
+          "min_ram_mb": 3700,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "granite-4.1-3b-Q4_0.gguf",
+          "size_bytes": 1991163200,
+          "sha256": "2ebf09d6f4c865081998022e6752d564fc6c21c8017b5627079e254e0ed7b353",
+          "min_ram_mb": 3700,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "granite-4.1-3b-IQ4_XS.gguf",
+          "size_bytes": 1894497600,
+          "sha256": "e54820b423941c67bc20595bcb86933d5a787a4f6686414ae36c59fc52b24aa5",
+          "min_ram_mb": 3600,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "granite-4.1-3b-UD-Q3_K_XL.gguf",
+          "size_bytes": 1794667840,
+          "sha256": "0393f8773cddffd5dda10b7fb7d21ae18c3e6b69a1ca95e56e187470369fe9da",
+          "min_ram_mb": 3400,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "granite-4.1-3b-Q3_K_M.gguf",
+          "size_bytes": 1725578560,
+          "sha256": "bb97c77772d6809c1257ce6003f9423e46211a75c4339211201c41848b817068",
+          "min_ram_mb": 3300,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "granite-4.1-3b-Q3_K_S.gguf",
+          "size_bytes": 1566817600,
+          "sha256": "2156a1e0fd41bfbbce41cfb8a2fc8037ea9889c6e268482392a0f689946954b3",
+          "min_ram_mb": 3100,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "granite-4.1-3b-UD-IQ3_XXS.gguf",
+          "size_bytes": 1416576320,
+          "sha256": "2234698bc2bb75881cbb584b85c9104e42abed5a248fa4c510dcdf9bdfe584dd",
+          "min_ram_mb": 2900,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "granite-4.1-3b-UD-Q2_K_XL.gguf",
+          "size_bytes": 1414548800,
+          "sha256": "5cb4a1072b75e74c3fb2d088d73b3370b66f8013c3b67abaae7e42bca5566696",
+          "min_ram_mb": 2900,
+          "is_default": false
+        },
+        {
+          "id": "granite-4.1-3b-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "granite-4.1-3b-UD-IQ2_M.gguf",
+          "size_bytes": 1285053760,
+          "sha256": "7946c9f0f2d6188b4adc4c5db741e90b09cb9e20118a465f3283ae38de22908e",
+          "min_ram_mb": 2700,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "ministral-3-3b-instruct-q4km",
+      "display_name": "Ministral 3 3B Instruct Q4_K_M",
+      "repo": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+      "file": "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+      "size_bytes": 2146497824,
+      "sha256": "fd46fc371ff0509bfa8657ac956b7de8534d7d9baaa4947975c0648c3aa397f4",
+      "min_ram_mb": 4400,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "none",
+      "description_pt": "Ministral 3 3B Instruct (~2,00 GB): respostas diretas e claras da família Mistral AI.",
+      "tags": [
+        "ministral",
+        "instruct"
+      ],
+      "family": "Ministral 3",
+      "family_order": 9,
+      "variant_label": "3B Instruct",
+      "params_billions": 3.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "ministral-3-3b-instruct-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "Ministral-3-3B-Instruct-2512-UD-Q8_K_XL.gguf",
+          "size_bytes": 4501026080,
+          "sha256": "ead0af359844916fc82a3e81bfad9162f7116efd656a2901aa6c2f48dcd31ffb",
+          "min_ram_mb": 7200,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "Ministral-3-3B-Instruct-2512-Q8_0.gguf",
+          "size_bytes": 3651679520,
+          "sha256": "920163471715241a9d99367d507e2ad94d1ebc34d0d169d25e5d97a49ec72556",
+          "min_ram_mb": 6000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "Ministral-3-3B-Instruct-2512-UD-Q6_K_XL.gguf",
+          "size_bytes": 3174757664,
+          "sha256": "97712b4988738f532222808f65911af0616a57f703040ed3665efe926aadaafb",
+          "min_ram_mb": 5300,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "Ministral-3-3B-Instruct-2512-Q6_K.gguf",
+          "size_bytes": 2821256480,
+          "sha256": "ca22c676b97aad1d50952416f44ddd6d8130e24c11c474aed5e8865dd7e35297",
+          "min_ram_mb": 4900,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "Ministral-3-3B-Instruct-2512-UD-Q5_K_XL.gguf",
+          "size_bytes": 2479158560,
+          "sha256": "ac2e7fb4047c6eeb348b7377aba87b8226efca199173e79616f6170560d0c65b",
+          "min_ram_mb": 4400,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "Ministral-3-3B-Instruct-2512-Q5_K_M.gguf",
+          "size_bytes": 2473653536,
+          "sha256": "8f208f4a8785aa1bdd8b506e36b036ac60c7f7a7fb144e3353781c74c58a33db",
+          "min_ram_mb": 4400,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "Ministral-3-3B-Instruct-2512-Q5_K_S.gguf",
+          "size_bytes": 2419340576,
+          "sha256": "3a92feedbd313202ded6860d7e74923da4f13a0f77b7f002bd329d3dc0a9525a",
+          "min_ram_mb": 4300,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "Ministral-3-3B-Instruct-2512-Q4_1.gguf",
+          "size_bytes": 2230203680,
+          "sha256": "cdaed17edcaa751a9c989a04f849d303204bb4f72ce61dbfbc8728b5bbb8035d",
+          "min_ram_mb": 4000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "Ministral-3-3B-Instruct-2512-UD-Q4_K_XL.gguf",
+          "size_bytes": 2191963424,
+          "sha256": "c11f7554656fe23d608d8bfac849d7ee3ce3cb00557416afa3cfa8e9b8ede9c2",
+          "min_ram_mb": 4000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+          "size_bytes": 2146497824,
+          "sha256": "fd46fc371ff0509bfa8657ac956b7de8534d7d9baaa4947975c0648c3aa397f4",
+          "min_ram_mb": 4400,
+          "is_default": true
+        },
+        {
+          "id": "ministral-3-3b-instruct-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "Ministral-3-3B-Instruct-2512-Q4_K_S.gguf",
+          "size_bytes": 2053256480,
+          "sha256": "9973a0014ea4c7d4f2080cd468a89328ba760fbd3e2f872da2a92855d69bb50b",
+          "min_ram_mb": 3800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "Ministral-3-3B-Instruct-2512-IQ4_NL.gguf",
+          "size_bytes": 2051290400,
+          "sha256": "0479b05eb4890b51edf1213fb6d0d9466e93c685da491943d1a5aeb8013d49f8",
+          "min_ram_mb": 3800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "Ministral-3-3B-Instruct-2512-Q4_0.gguf",
+          "size_bytes": 2046375200,
+          "sha256": "bd1eef40a7fdb1ba9728ec977bd4aab40fb76993d6ec37377fd6522703dc88a5",
+          "min_ram_mb": 3800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "Ministral-3-3B-Instruct-2512-IQ4_XS.gguf",
+          "size_bytes": 1959277856,
+          "sha256": "d847cdafe9459948337183eb0eeca2ee3ce0c1aed45066580e01e5751dcf3476",
+          "min_ram_mb": 3700,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "Ministral-3-3B-Instruct-2512-UD-Q3_K_XL.gguf",
+          "size_bytes": 1856083232,
+          "sha256": "a4005ed2b22a364cee20ab3454eaee15d1f334c71977dc7a98de6ff44f2b484a",
+          "min_ram_mb": 3500,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "Ministral-3-3B-Instruct-2512-Q3_K_M.gguf",
+          "size_bytes": 1795552544,
+          "sha256": "91489d8d75b0a9e682e2f17ab9f25260ab935cddf6edc8f3510b8c691993c5d5",
+          "min_ram_mb": 3400,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "Ministral-3-3B-Instruct-2512-Q3_K_S.gguf",
+          "size_bytes": 1639150880,
+          "sha256": "35e350edab573bba67d5f5ffa07bad0edd41fec7fd0ba4f4fc8c05760bf54b8a",
+          "min_ram_mb": 3200,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "Ministral-3-3B-Instruct-2512-UD-IQ3_XXS.gguf",
+          "size_bytes": 1457804576,
+          "sha256": "33741fe04f13b4bac3658fb8ead78de1232b4c983ec4576a0856636e9b9da1a4",
+          "min_ram_mb": 3000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "Ministral-3-3B-Instruct-2512-UD-Q2_K_XL.gguf",
+          "size_bytes": 1492333856,
+          "sha256": "7997dc7689f79cfbc9b84b77444b88a4d2159562103059d3dfae0d6d4f45f4be",
+          "min_ram_mb": 3000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-q2k",
+          "label": "Q2_K",
+          "bits": 2,
+          "file": "Ministral-3-3B-Instruct-2512-Q2_K.gguf",
+          "size_bytes": 1458959648,
+          "sha256": "40749859ec2b7c9ae6f4ddf5103de3008fcbb2c50fe3ef3274e7d1c7c7a3b18e",
+          "min_ram_mb": 3000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "Ministral-3-3B-Instruct-2512-UD-IQ2_M.gguf",
+          "size_bytes": 1339888928,
+          "sha256": "0cf28d1da3394c8878b8e1c33cc8f5793f16bfb944c0edfc723803466df7c5a2",
+          "min_ram_mb": 2800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-instruct-ud-iq2xxs",
+          "label": "UD-IQ2_XXS",
+          "bits": 2,
+          "file": "Ministral-3-3B-Instruct-2512-UD-IQ2_XXS.gguf",
+          "size_bytes": 1108948256,
+          "sha256": "c872a4cce09e54abedae847462afa71d2834fdebe474067a3d5005729eaed6e7",
+          "min_ram_mb": 2500,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "ministral-3-3b-reasoning-q4km",
+      "display_name": "Ministral 3 3B Reasoning Q4_K_M",
+      "repo": "unsloth/Ministral-3-3B-Reasoning-2512-GGUF",
+      "file": "Ministral-3-3B-Reasoning-2512-Q4_K_M.gguf",
+      "size_bytes": 2146496256,
+      "sha256": "a2648395d533b6d1408667d00e0b778f3823f3f3179ba371f89355f2e957e42e",
+      "min_ram_mb": 4400,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "disable",
+      "description_pt": "Ministral 3 3B Reasoning (~2,00 GB): variante Mistral AI voltada a problemas lógicos e raciocínio.",
+      "tags": [
+        "ministral",
+        "reasoning"
+      ],
+      "family": "Ministral 3",
+      "family_order": 9,
+      "variant_label": "3B Reasoning",
+      "params_billions": 3.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "ministral-3-3b-reasoning-ud-q8kxl",
+          "label": "UD-Q8_K_XL",
+          "bits": 8,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-Q8_K_XL.gguf",
+          "size_bytes": 4501024512,
+          "sha256": "d2ef5f976718f85787fd7ba42c22e24887ac51032121fc7aa3fd980f3174489f",
+          "min_ram_mb": 7200,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "Ministral-3-3B-Reasoning-2512-Q8_0.gguf",
+          "size_bytes": 3651677952,
+          "sha256": "f5110a0e379adbb77bb4297d23bd9749c159318b2744cfcdbef602b255ec1bbb",
+          "min_ram_mb": 6000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-q6kxl",
+          "label": "UD-Q6_K_XL",
+          "bits": 6,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-Q6_K_XL.gguf",
+          "size_bytes": 3174756096,
+          "sha256": "65aaeccd786201f7ef8682a42b6f80629bbe20c0a550372c1ef26e3dce84e1af",
+          "min_ram_mb": 5300,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q6k",
+          "label": "Q6_K",
+          "bits": 6,
+          "file": "Ministral-3-3B-Reasoning-2512-Q6_K.gguf",
+          "size_bytes": 2821254912,
+          "sha256": "36a1a1a147c6d8d3e9560a6f6dbc675211758437faa2214137bac9a8ff59eb9e",
+          "min_ram_mb": 4900,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-q5kxl",
+          "label": "UD-Q5_K_XL",
+          "bits": 5,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-Q5_K_XL.gguf",
+          "size_bytes": 2479156992,
+          "sha256": "420b4dd1f6b89da95e2a903137197d5b6423f43b5e942545fdcfa225f38f981d",
+          "min_ram_mb": 4400,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q5km",
+          "label": "Q5_K_M",
+          "bits": 5,
+          "file": "Ministral-3-3B-Reasoning-2512-Q5_K_M.gguf",
+          "size_bytes": 2473651968,
+          "sha256": "970ad512eb1f73b0e7a1bb449ad7ec05a30e3006a9a85221101441aa0615d3a8",
+          "min_ram_mb": 4400,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q5ks",
+          "label": "Q5_K_S",
+          "bits": 5,
+          "file": "Ministral-3-3B-Reasoning-2512-Q5_K_S.gguf",
+          "size_bytes": 2419339008,
+          "sha256": "fa1bbba018b5fc75e9217a9ce374d884c29f45a5d4f22c1fde3faf13a5566b4b",
+          "min_ram_mb": 4300,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q41",
+          "label": "Q4_1",
+          "bits": 4,
+          "file": "Ministral-3-3B-Reasoning-2512-Q4_1.gguf",
+          "size_bytes": 2230202112,
+          "sha256": "a89eac3d34d9d1089620b08bad13b14ca65e461b13bda09ac6c9e37cf4ebe342",
+          "min_ram_mb": 4000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-q4kxl",
+          "label": "UD-Q4_K_XL",
+          "bits": 4,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-Q4_K_XL.gguf",
+          "size_bytes": 2191961856,
+          "sha256": "94830cae0da4911121f6389790b9e5e74041e04e6c657e0bbe5a7ea1e3f44270",
+          "min_ram_mb": 4000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "Ministral-3-3B-Reasoning-2512-Q4_K_M.gguf",
+          "size_bytes": 2146496256,
+          "sha256": "a2648395d533b6d1408667d00e0b778f3823f3f3179ba371f89355f2e957e42e",
+          "min_ram_mb": 4400,
+          "is_default": true
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q4ks",
+          "label": "Q4_K_S",
+          "bits": 4,
+          "file": "Ministral-3-3B-Reasoning-2512-Q4_K_S.gguf",
+          "size_bytes": 2053254912,
+          "sha256": "80df743a8767b15b145f08d00cedc88b97e5f8ed00057cc69b32e9e852aaada8",
+          "min_ram_mb": 3800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-iq4nl",
+          "label": "IQ4_NL",
+          "bits": 4,
+          "file": "Ministral-3-3B-Reasoning-2512-IQ4_NL.gguf",
+          "size_bytes": 2051288832,
+          "sha256": "89ba3f42544cd09abae349ed934636dca2edee5430316470998f05fc543fd1a9",
+          "min_ram_mb": 3800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q40",
+          "label": "Q4_0",
+          "bits": 4,
+          "file": "Ministral-3-3B-Reasoning-2512-Q4_0.gguf",
+          "size_bytes": 2046373632,
+          "sha256": "2814b15aa72dcbc3159c13816c1ff62c63f8595bd9d9a39e4aa23692507735d6",
+          "min_ram_mb": 3800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-iq4xs",
+          "label": "IQ4_XS",
+          "bits": 4,
+          "file": "Ministral-3-3B-Reasoning-2512-IQ4_XS.gguf",
+          "size_bytes": 1959276288,
+          "sha256": "7ae5c0b06886ad5421070083602c73257809e9343fc7d3d03e4bf03de4083b2e",
+          "min_ram_mb": 3700,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-q3kxl",
+          "label": "UD-Q3_K_XL",
+          "bits": 3,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-Q3_K_XL.gguf",
+          "size_bytes": 1856081664,
+          "sha256": "936cfa5ff449059c5e618cb3e5c037ceb2d8856c304ad750779e0742d2c46210",
+          "min_ram_mb": 3500,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q3km",
+          "label": "Q3_K_M",
+          "bits": 3,
+          "file": "Ministral-3-3B-Reasoning-2512-Q3_K_M.gguf",
+          "size_bytes": 1795550976,
+          "sha256": "23284537196464cb55ba36bb2c835b10cef4133c0259c4b56c4e4f898f494327",
+          "min_ram_mb": 3400,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q3ks",
+          "label": "Q3_K_S",
+          "bits": 3,
+          "file": "Ministral-3-3B-Reasoning-2512-Q3_K_S.gguf",
+          "size_bytes": 1639149312,
+          "sha256": "629ad7e22e9fb09bb0f7363b3d380727e2bbeaa426dc792bbbd0ca2e19768608",
+          "min_ram_mb": 3200,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-iq3xxs",
+          "label": "UD-IQ3_XXS",
+          "bits": 3,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-IQ3_XXS.gguf",
+          "size_bytes": 1457803008,
+          "sha256": "08f464752619542b945f9ba62c270db316b407f9dc7bf795d76bfcb1dff2a472",
+          "min_ram_mb": 3000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-q2kxl",
+          "label": "UD-Q2_K_XL",
+          "bits": 2,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-Q2_K_XL.gguf",
+          "size_bytes": 1492332288,
+          "sha256": "4b6141d1ef187951984263e18b443a99707179dc418508a7495aff95c360784c",
+          "min_ram_mb": 3000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-q2k",
+          "label": "Q2_K",
+          "bits": 2,
+          "file": "Ministral-3-3B-Reasoning-2512-Q2_K.gguf",
+          "size_bytes": 1458958080,
+          "sha256": "385ca408979d9b1e1b3024eaa29ff127f3dc25ff74bf651b8834155a59f86f57",
+          "min_ram_mb": 3000,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-iq2m",
+          "label": "UD-IQ2_M",
+          "bits": 2,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-IQ2_M.gguf",
+          "size_bytes": 1339887360,
+          "sha256": "d3b3c6f5e1e38a6e43b5cc87eb9a6dc257702e38723976e7353dccbe07e7a22d",
+          "min_ram_mb": 2800,
+          "is_default": false
+        },
+        {
+          "id": "ministral-3-3b-reasoning-ud-iq2xxs",
+          "label": "UD-IQ2_XXS",
+          "bits": 2,
+          "file": "Ministral-3-3B-Reasoning-2512-UD-IQ2_XXS.gguf",
+          "size_bytes": 1108946688,
+          "sha256": "2a6212fb69b5e145d9ba651be953abbf75982a88d6c5fe403558222aec77752c",
+          "min_ram_mb": 2500,
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "s5-nano-q4km",
+      "display_name": "S5-Nano Q4_K_M",
+      "repo": "maritaca-ai/S5-nano-GGUF",
+      "file": "S5-nano-Q4_K_M.gguf",
+      "size_bytes": 2783446688,
+      "sha256": "c7040c0770c427d06eb22643e41f061a1bc30e267f07dbcad5a9861b4564003b",
+      "min_ram_mb": 5200,
+      "context_length": 4096,
+      "license": "Apache-2.0",
+      "gated": false,
+      "chat_template": "auto",
+      "thinking": "disable",
+      "description_pt": "S5-Nano (~2,59 GB): modelo 4B da Maritaca AI especialmente otimizado para português brasileiro (8 GB+ de RAM).",
+      "tags": [
+        "s5",
+        "maritaca",
+        "pt-br"
+      ],
+      "family": "S5",
+      "family_order": 10,
+      "variant_label": "Nano",
+      "params_billions": 4.0,
+      "quantization": "Q4_K_M",
+      "bits": 4,
+      "quantizations": [
+        {
+          "id": "s5-nano-q80",
+          "label": "Q8_0",
+          "bits": 8,
+          "file": "S5-nano-Q8_0.gguf",
+          "size_bytes": 4610580032,
+          "sha256": "f82c0edcb4fa74dc2db7246ef0532f23288943f9f88ec4066b77b1cba307354f",
+          "min_ram_mb": 7300,
+          "is_default": false
+        },
+        {
+          "id": "s5-nano-q4km",
+          "label": "Q4_K_M",
+          "bits": 4,
+          "file": "S5-nano-Q4_K_M.gguf",
+          "size_bytes": 2783446688,
+          "sha256": "c7040c0770c427d06eb22643e41f061a1bc30e267f07dbcad5a9861b4564003b",
+          "min_ram_mb": 5200,
+          "is_default": true
         }
       ]
     }

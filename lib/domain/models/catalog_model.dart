@@ -259,8 +259,26 @@ class CatalogModel {
     if (lower.contains('qwen2.5') || lower.contains('qwen 2.5')) {
       return 'Qwen 2.5';
     }
+    if (lower.contains('gemma 4') || lower.contains('gemma-4')) {
+      return 'Gemma 4';
+    }
+    if (lower.contains('gemma 3') || lower.contains('gemma-3')) {
+      return 'Gemma 3';
+    }
     if (lower.contains('llama 3.2') || lower.contains('llama-3.2')) {
       return 'Llama 3.2';
+    }
+    if (lower.contains('smollm3') || lower.contains('smollm 3')) {
+      return 'SmolLM3';
+    }
+    if (lower.contains('granite 4.1') || lower.contains('granite-4.1')) {
+      return 'Granite 4.1';
+    }
+    if (lower.contains('ministral 3') || lower.contains('ministral-3')) {
+      return 'Ministral 3';
+    }
+    if (lower.contains('s5-nano') || lower.contains('s5 nano')) {
+      return 'S5';
     }
     return displayName.split(' ').first;
   }
@@ -270,23 +288,61 @@ class CatalogModel {
       'Qwen 3.5' => 1,
       'Qwen 3' => 2,
       'Qwen 2.5' => 3,
-      'Llama 3.2' => 4,
+      'Gemma 4' => 4,
+      'Gemma 3' => 5,
+      'Llama 3.2' => 6,
+      'SmolLM3' => 7,
+      'Granite 4.1' => 8,
+      'Ministral 3' => 9,
+      'S5' => 10,
       _ => 50,
     };
   }
 
   static double inferParamsBillions(String displayName) {
-    final m = RegExp(r'(\d+(?:\.\d+)?)\s*[bB]\b').firstMatch(displayName);
-    if (m != null) {
-      return double.tryParse(m.group(1)!) ?? 0.0;
+    final effMatch =
+        RegExp(r'\bE(\d+(?:\.\d+)?)\s*[bB]\b', caseSensitive: false)
+            .firstMatch(displayName);
+    if (effMatch != null) {
+      return double.tryParse(effMatch.group(1)!) ?? 0.0;
+    }
+    final bMatch = RegExp(r'(\d+(?:\.\d+)?)\s*[bB]\b').firstMatch(displayName);
+    if (bMatch != null) {
+      return double.tryParse(bMatch.group(1)!) ?? 0.0;
+    }
+    final mMatch = RegExp(r'(\d+(?:\.\d+)?)\s*[mM]\b').firstMatch(displayName);
+    if (mMatch != null) {
+      final millions = double.tryParse(mMatch.group(1)!);
+      if (millions != null) return millions / 1000.0;
+    }
+    if (displayName.toLowerCase().contains('s5-nano')) {
+      return 4.0;
     }
     return 0.0;
   }
 
   static String inferVariantLabel(String displayName, double params) {
-    final m = RegExp(r'(\d+(?:\.\d+)?)\s*[bB]\b').firstMatch(displayName);
-    if (m != null) {
-      return '${m.group(1)!}B';
+    final lower = displayName.toLowerCase();
+    if (lower.contains('ministral')) {
+      if (lower.contains('reasoning')) return '3B Reasoning';
+      if (lower.contains('instruct')) return '3B Instruct';
+    }
+    if (lower.contains('s5-nano') || lower.contains('s5 nano')) {
+      return 'Nano';
+    }
+    final effMatch =
+        RegExp(r'\bE(\d+(?:\.\d+)?)\s*[bB]\b', caseSensitive: false)
+            .firstMatch(displayName);
+    if (effMatch != null) {
+      return 'E${effMatch.group(1)!}B';
+    }
+    final bMatch = RegExp(r'(\d+(?:\.\d+)?)\s*[bB]\b').firstMatch(displayName);
+    if (bMatch != null) {
+      return '${bMatch.group(1)!}B';
+    }
+    final mMatch = RegExp(r'(\d+(?:\.\d+)?)\s*[mM]\b').firstMatch(displayName);
+    if (mMatch != null) {
+      return '${mMatch.group(1)!}M';
     }
     if (params > 0) {
       return params == params.roundToDouble()

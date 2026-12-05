@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:lori/domain/models/catalog_model.dart';
 
 /// Dev curation script for `assets/catalog.json`.
 ///
@@ -71,7 +72,12 @@ Future<void> main(List<String> args) async {
     }
 
     if (isUpdate) {
-      final meta = _inferMetadata(displayName, defaultFile);
+      final meta = _inferMetadata(
+        displayName,
+        defaultFile,
+        existingVariantLabel: map['variant_label'] as String?,
+        existingParamsBillions: (map['params_billions'] as num?)?.toDouble(),
+      );
       map['family'] = meta.family;
       map['family_order'] = meta.familyOrder;
       map['variant_label'] = meta.variantLabel;
@@ -91,8 +97,8 @@ Future<void> main(List<String> args) async {
           final path = entry['path'] as String? ?? '';
           if (!_isSupportedMobileQuantFile(path)) continue;
 
-          final label = _extractQuantLabel(path);
-          final bits = _inferBits(label);
+          final label = CatalogModel.inferQuantizationLabel(path);
+          final bits = CatalogModel.inferBitsFromQuant(label);
           if (bits < 2 || bits > 8) continue;
 
           final entrySize = (entry['size'] as num? ?? 0).toInt();
@@ -202,6 +208,9 @@ bool _isSupportedMobileQuantFile(String fileName) {
   final lower = fileName.toLowerCase();
   if (!lower.endsWith('.gguf')) return false;
   if (lower.startsWith('mmproj') || lower.contains('mmproj')) return false;
+  if (lower.startsWith('mtp-') || lower.contains('imatrix')) return false;
+  // Multi-shard GGUF files are not supported by single-file downloader
+  if (RegExp(r'-\d{5}-of-\d{5}\.gguf$').hasMatch(lower)) return false;
   if (lower.contains('-bf16') ||
       lower.contains('-fp16') ||
       lower.contains('-f16') ||
@@ -214,26 +223,6 @@ bool _isSupportedMobileQuantFile(String fileName) {
   // Duplicate unsloth legacy Q2_K_L alias identical in SHA to Q2_K
   if (lower.contains('q2_k_l')) return false;
   return true;
-}
-
-String _extractQuantLabel(String fileName) {
-  final stem = fileName.replaceFirst(RegExp(r'\.gguf$', caseSensitive: false), '');
-  final m = RegExp(
-    r'(?:^|-)((?:UD-)?(?:IQ\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+))$',
-    caseSensitive: false,
-  ).firstMatch(stem);
-  if (m != null) {
-    return m.group(1)!.toUpperCase();
-  }
-  return stem.split('-').last.toUpperCase();
-}
-
-int _inferBits(String quantLabel) {
-  final m = RegExp(r'Q(\d+)', caseSensitive: false).firstMatch(quantLabel);
-  if (m != null) {
-    return int.tryParse(m.group(1)!) ?? 4;
-  }
-  return 4;
 }
 
 String _buildQuantId(String baseId, String quantLabel) {
@@ -263,33 +252,24 @@ int _estimateMinRamMb(
   double paramsBillions,
   String defaultQuantLabel,
   int defaultBits,
-}) _inferMetadata(String displayName, String fileName) {
-  final lower = displayName.toLowerCase();
-  late final String family;
-  late final int familyOrder;
-  if (lower.contains('qwen3.5')) {
-    family = 'Qwen 3.5';
-    familyOrder = 1;
-  } else if (lower.contains('qwen3')) {
-    family = 'Qwen 3';
-    familyOrder = 2;
-  } else if (lower.contains('qwen2.5')) {
-    family = 'Qwen 2.5';
-    familyOrder = 3;
-  } else if (lower.contains('llama 3.2')) {
-    family = 'Llama 3.2';
-    familyOrder = 4;
-  } else {
-    family = displayName.split(' ').first;
-    familyOrder = 50;
-  }
-
-  final paramMatch = RegExp(r'(\d+(?:\.\d+)?)\s*[bB]\b').firstMatch(displayName);
-  final variantLabel = paramMatch != null ? '${paramMatch.group(1)!}B' : '';
+}) _inferMetadata(
+  String displayName,
+  String fileName, {
+  String? existingVariantLabel,
+  double? existingParamsBillions,
+}) {
+  final family = CatalogModel.inferFamily(displayName);
+  final familyOrder = CatalogModel.inferFamilyOrder(family);
+  final inferredParams = CatalogModel.inferParamsBillions(displayName);
   final paramsBillions =
-      paramMatch != null ? (double.tryParse(paramMatch.group(1)!) ?? 0.0) : 0.0;
-  final qLabel = _extractQuantLabel(fileName);
-  final qBits = _inferBits(qLabel);
+      inferredParams > 0 ? inferredParams : (existingParamsBillions ?? 0.0);
+  final inferredVariant =
+      CatalogModel.inferVariantLabel(displayName, paramsBillions);
+  final variantLabel = inferredVariant.isNotEmpty
+      ? inferredVariant
+      : (existingVariantLabel?.trim() ?? '');
+  final qLabel = CatalogModel.inferQuantizationLabel(fileName);
+  final qBits = CatalogModel.inferBitsFromQuant(qLabel);
 
   return (
     family: family,

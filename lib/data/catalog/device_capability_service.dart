@@ -121,10 +121,24 @@ class DeviceCapabilityService {
       return null;
     }
 
-    if (specs.totalRamMb >= 5500) {
+    if (specs.totalRamMb >= 7500) {
+      final picked = pickByIds([
+        'qwen3.5-4b-q4km',
+        'qwen3-4b-q4km',
+        'gemma-3-4b-it-q4km',
+        'qwen3.5-2b-q4km',
+        'qwen3-1.7b-q4km',
+        'qwen2.5-1.5b-instruct-q4km',
+        'llama-3.2-1b-instruct-q4km',
+        'qwen3.5-0.8b-q4km',
+        'qwen3-0.6b-q4km',
+      ]);
+      if (picked != null) return picked;
+    } else if (specs.totalRamMb >= 5500) {
       final picked = pickByIds([
         'qwen3.5-2b-q4km',
         'qwen3-1.7b-q4km',
+        'smollm3-3b-q4km',
         'qwen2.5-1.5b-instruct-q4km',
         'llama-3.2-1b-instruct-q4km',
         'qwen3.5-0.8b-q4km',
@@ -144,6 +158,7 @@ class DeviceCapabilityService {
       final picked = pickByIds([
         'qwen3.5-0.8b-q4km',
         'qwen3-0.6b-q4km',
+        'gemma-3-270m-it-q4km',
         'llama-3.2-1b-instruct-q4km',
         'qwen2.5-1.5b-instruct-q4km',
         'qwen3-1.7b-q4km',

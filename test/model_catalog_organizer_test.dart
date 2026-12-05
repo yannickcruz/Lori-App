@@ -22,6 +22,15 @@ void main() {
       );
       expect(lowRam.id, 'qwen3.5-0.8b-q4km');
 
+      final ultraTightRam = capService.selectBestModel(
+        catalog.models,
+        const DeviceSpecs(
+          totalRamMb: 1600,
+          freeDiskBytes: 10 * 1024 * 1024 * 1024,
+        ),
+      );
+      expect(ultraTightRam.id, 'gemma-3-270m-it-q4km');
+
       final tightRam = capService.selectBestModel(
         catalog.models,
         const DeviceSpecs(
@@ -40,6 +49,15 @@ void main() {
       );
       expect(midRam.id, 'qwen3-1.7b-q4km');
 
+      final sixGbRam = capService.selectBestModel(
+        catalog.models,
+        const DeviceSpecs(
+          totalRamMb: 6000,
+          freeDiskBytes: 20 * 1024 * 1024 * 1024,
+        ),
+      );
+      expect(sixGbRam.id, 'qwen3.5-2b-q4km');
+
       final highRam = capService.selectBestModel(
         catalog.models,
         const DeviceSpecs(
@@ -47,7 +65,7 @@ void main() {
           freeDiskBytes: 20 * 1024 * 1024 * 1024,
         ),
       );
-      expect(highRam.id, 'qwen3.5-2b-q4km');
+      expect(highRam.id, 'qwen3.5-4b-q4km');
     });
 
     test('Organizes models by family version in default version order', () {
@@ -56,15 +74,34 @@ void main() {
       );
       expect(
         groups.map((g) => g.familyName).toList(),
-        ['Qwen 3.5', 'Qwen 3', 'Qwen 2.5', 'Llama 3.2'],
+        [
+          'Qwen 3.5',
+          'Qwen 3',
+          'Qwen 2.5',
+          'Gemma 4',
+          'Gemma 3',
+          'Llama 3.2',
+          'SmolLM3',
+          'Granite 4.1',
+          'Ministral 3',
+          'S5',
+        ],
       );
       expect(
         groups.first.models.map((m) => m.variantLabel).toList(),
-        ['0.8B', '2B'],
+        ['0.8B', '2B', '4B'],
       );
       expect(
         groups[1].models.map((m) => m.variantLabel).toList(),
-        ['0.6B', '1.7B'],
+        ['0.6B', '1.7B', '4B'],
+      );
+      expect(
+        groups[4].models.map((m) => m.variantLabel).toList(),
+        ['270M', '4B'],
+      );
+      expect(
+        groups[8].models.map((m) => m.variantLabel).toList(),
+        ['3B Reasoning', '3B Instruct'],
       );
     });
 
@@ -74,7 +111,7 @@ void main() {
         searchQuery: 'Qwen 3.5',
       );
       expect(q35.length, 1);
-      expect(q35.first.models.length, 2);
+      expect(q35.first.models.length, 3);
 
       final v08 = ModelCatalogOrganizer.organize(
         baseModels: catalog.models,
@@ -110,24 +147,23 @@ void main() {
         sortOption: ModelSortOption.alphabetical,
         ascending: true,
       );
-      expect(alphaAsc.first.familyName, 'Llama 3.2');
-      expect(alphaAsc.last.familyName, 'Qwen 3.5');
+      expect(alphaAsc.first.familyName, 'Gemma 3');
+      expect(alphaAsc.last.familyName, 'SmolLM3');
 
       final paramsDesc = ModelCatalogOrganizer.organize(
         baseModels: catalog.models,
         sortOption: ModelSortOption.parameters,
         ascending: false,
       );
-      expect(paramsDesc.first.familyName, 'Qwen 3.5');
-      expect(paramsDesc.first.models.first.paramsBillions, 2.0);
+      expect(paramsDesc.first.models.first.paramsBillions, 4.0);
 
       final sizeAsc = ModelCatalogOrganizer.organize(
         baseModels: catalog.models,
         sortOption: ModelSortOption.sizeMb,
         ascending: true,
       );
-      expect(sizeAsc.first.familyName, 'Qwen 3');
-      expect(sizeAsc.first.models.first.id, 'qwen3-0.6b-q4km');
+      expect(sizeAsc.first.familyName, 'Gemma 3');
+      expect(sizeAsc.first.models.first.id, 'gemma-3-270m-it-q4km');
     });
   });
 }

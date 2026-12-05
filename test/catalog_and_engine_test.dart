@@ -11,21 +11,29 @@ void main() {
       final catalog = CatalogRepository.parseAndValidateCatalog(raw);
 
       expect(catalog.schemaVersion, 1);
-      expect(catalog.models.length, greaterThanOrEqualTo(5));
+      expect(catalog.models.length, 16);
       expect(catalog.models.first.id, 'qwen3-1.7b-q4km');
       expect(catalog.models.first.displayName, 'Qwen3 1.7B Q4_K_M');
-      expect(
-        catalog.models.any((m) => m.id == 'qwen3.5-0.8b-q4km'),
-        isTrue,
-      );
-      expect(
-        catalog.models.any((m) => m.id == 'qwen3.5-2b-q4km'),
-        isTrue,
-      );
-      expect(
-        catalog.models.any((m) => m.id.contains('4b')),
-        isFalse,
-      );
+
+      const expectedNewIds = [
+        'qwen3.5-4b-q4km',
+        'qwen3-4b-q4km',
+        'gemma-4-e2b-it-q4km',
+        'gemma-3-4b-it-q4km',
+        'gemma-3-270m-it-q4km',
+        'smollm3-3b-q4km',
+        'granite-4.1-3b-q4km',
+        'ministral-3-3b-instruct-q4km',
+        'ministral-3-3b-reasoning-q4km',
+        's5-nano-q4km',
+      ];
+      for (final expectedId in expectedNewIds) {
+        expect(
+          catalog.models.any((m) => m.id == expectedId),
+          isTrue,
+          reason: '$expectedId should be present in catalog',
+        );
+      }
 
       final ids = catalog.models.map((m) => m.id).toSet();
       expect(ids.length, catalog.models.length);
@@ -36,22 +44,32 @@ void main() {
         expect(m.paramsBillions, greaterThan(0));
         expect(m.quantizations, isNotEmpty);
         expect(
+          m.quantizations.any((q) => q.isDefault),
+          isTrue,
+          reason: '${m.id} should have a default quantization',
+        );
+        expect(
           m.quantizations.any((q) => q.bits == 8),
           isTrue,
           reason: '${m.id} should include an 8-bit quantization',
         );
-        expect(
-          m.quantizations.any((q) => q.bits <= 3),
-          isTrue,
-          reason: '${m.id} should include low-bit (2-3 bit) quantizations',
-        );
+        if (m.id != 's5-nano-q4km') {
+          expect(
+            m.quantizations.any((q) => q.bits <= 3),
+            isTrue,
+            reason: '${m.id} should include low-bit (2-3 bit) quantizations',
+          );
+        }
         for (final q in m.quantizations) {
           expect(q.bits, inInclusiveRange(2, 8));
           expect(q.file.toLowerCase().contains('mmproj'), isFalse);
+          expect(q.file.toLowerCase().startsWith('mtp-'), isFalse);
+          expect(q.file.toLowerCase().contains('imatrix'), isFalse);
         }
       }
-      expect(catalog.allDownloadableVariants.length, greaterThanOrEqualTo(100));
+      expect(catalog.allDownloadableVariants.length, greaterThanOrEqualTo(300));
       expect(catalog.findById('qwen3.5-0.8b-q80'), isNotNull);
+      expect(catalog.findById('gemma-3-270m-it-q80'), isNotNull);
     });
 
     test('DeviceCapabilityService disables models above device RAM and warns on 4 GB', () async {
