@@ -41,6 +41,7 @@ abstract final class ComputeSettingsKeys {
   static const String gpuLayers = 'compute_gpu_layers';
   static const String vulkanLoadSentinel = 'vulkan_load_sentinel';
   static const String vulkanBlockedReason = 'vulkan_blocked_reason';
+  static const String showChatStats = 'show_chat_stats';
 }
 
 /// Immutable compute configuration passed to [LlmEngine.load].

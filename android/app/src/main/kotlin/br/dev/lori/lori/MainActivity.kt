@@ -12,6 +12,8 @@ import android.os.PowerManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -73,11 +75,14 @@ class MainActivity : FlutterActivity() {
             "${Build.MANUFACTURER} ${Build.HARDWARE}".trim()
         }
 
+        val cpuTempCelsius = readCpuTempCelsius()
+
         return mapOf(
             "processPssKb" to processPssKb,
             "systemAvailRamMb" to systemAvailRamMb,
             "systemTotalRamMb" to systemTotalRamMb,
             "batteryTempCelsius" to batteryTempCelsius,
+            "cpuTempCelsius" to cpuTempCelsius,
             "thermalStatusCode" to thermalStatusCode,
             "thermalStatusLabel" to thermalStatusLabel,
             "hasVulkanHardware" to hasVulkanHardware,
@@ -85,6 +90,37 @@ class MainActivity : FlutterActivity() {
             "socModel" to socModel,
             "deviceFingerprint" to "${Build.MANUFACTURER}:${Build.MODEL}:${Build.VERSION.SDK_INT}",
         )
+    }
+
+    private fun readCpuTempCelsius(): Double? {
+        val keywords = listOf("cpu", "tsens", "soc", "ap", "cluster", "big", "little")
+        var fallbackTemp: Double? = null
+        for (i in 0 until 50) {
+            try {
+                val base = "/sys/class/thermal/thermal_zone$i"
+                val tempFile = File("$base/temp")
+                if (!tempFile.exists()) continue
+                val raw = tempFile.readText().trim().toDoubleOrNull() ?: continue
+                val celsius = if (abs(raw) > 200.0) raw / 1000.0 else raw
+                if (celsius !in 5.0..120.0) continue
+
+                val typeFile = File("$base/type")
+                val zoneType = if (typeFile.exists()) {
+                    typeFile.readText().trim().lowercase()
+                } else {
+                    ""
+                }
+                if (keywords.any { zoneType.contains(it) }) {
+                    return celsius
+                }
+                if (fallbackTemp == null) {
+                    fallbackTemp = celsius
+                }
+            } catch (_: Exception) {
+                // SELinux or sysfs permissions may restrict thermal_zone access on some Android versions.
+            }
+        }
+        return fallbackTemp
     }
 
     private fun readVulkanFeatureVersion(): String? {

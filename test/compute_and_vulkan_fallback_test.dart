@@ -119,6 +119,16 @@ void main() {
       expect(snap.hasVulkanHardware, isTrue);
       expect(snap.vulkanVersion, '1.3.256');
       expect(snap.socModel, 'SM8550');
+      expect(snap.hasDedicatedCpuTemp, isFalse);
+      expect(snap.effectiveTempCelsius, closeTo(37.4, 0.01));
+
+      final withCpuTemp = DeviceTelemetrySnapshot.fromPlatformMap({
+        'batteryTempCelsius': 35.0,
+        'cpuTempCelsius': 44.2,
+      });
+      expect(withCpuTemp.hasDedicatedCpuTemp, isTrue);
+      expect(withCpuTemp.cpuTempCelsius, closeTo(44.2, 0.01));
+      expect(withCpuTemp.effectiveTempCelsius, closeTo(44.2, 0.01));
     });
 
     test('AndroidDeviceTelemetryService falls back safely on non-Android hosts', () async {

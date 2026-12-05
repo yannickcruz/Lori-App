@@ -9,6 +9,7 @@ class DeviceTelemetrySnapshot {
   final int? systemAvailRamMb;
   final int? systemTotalRamMb;
   final double? batteryTempCelsius;
+  final double? cpuTempCelsius;
   final int? thermalStatusCode;
   final String? thermalStatusLabel;
   final bool hasVulkanHardware;
@@ -21,6 +22,7 @@ class DeviceTelemetrySnapshot {
     this.systemAvailRamMb,
     this.systemTotalRamMb,
     this.batteryTempCelsius,
+    this.cpuTempCelsius,
     this.thermalStatusCode,
     this.thermalStatusLabel,
     this.hasVulkanHardware = false,
@@ -29,11 +31,15 @@ class DeviceTelemetrySnapshot {
     this.deviceFingerprint = 'unknown',
   });
 
+  double? get effectiveTempCelsius => cpuTempCelsius ?? batteryTempCelsius;
+  bool get hasDedicatedCpuTemp => cpuTempCelsius != null;
+
   factory DeviceTelemetrySnapshot.fromPlatformMap(Map<Object?, Object?> raw) {
     final pssKb = (raw['processPssKb'] as num?)?.toDouble();
     final availMb = (raw['systemAvailRamMb'] as num?)?.toInt();
     final totalMb = (raw['systemTotalRamMb'] as num?)?.toInt();
     final temp = (raw['batteryTempCelsius'] as num?)?.toDouble();
+    final cpuTemp = (raw['cpuTempCelsius'] as num?)?.toDouble();
     final thermalCode = (raw['thermalStatusCode'] as num?)?.toInt();
     final thermalLabel = raw['thermalStatusLabel'] as String?;
     final hasVulkan = raw['hasVulkanHardware'] == true;
@@ -46,6 +52,7 @@ class DeviceTelemetrySnapshot {
       systemAvailRamMb: availMb,
       systemTotalRamMb: totalMb,
       batteryTempCelsius: temp,
+      cpuTempCelsius: cpuTemp,
       thermalStatusCode: thermalCode,
       thermalStatusLabel: thermalLabel,
       hasVulkanHardware: hasVulkan,
