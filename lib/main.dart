@@ -54,7 +54,9 @@ final GoRouter _appRouter = GoRouter(
     ),
     GoRoute(
       path: '/settings',
-      builder: (context, state) => const SettingsScreen(),
+      builder: (context, state) => SettingsScreen(
+        initialSection: state.uri.queryParameters['section'],
+      ),
     ),
     GoRoute(
       path: '/benchmark',

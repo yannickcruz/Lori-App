@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,7 @@ import 'package:lori/features/about/author_credits.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
 import 'package:lori/features/models/models_screen.dart';
+import 'package:lori/features/settings/settings_screen.dart';
 import 'package:lori/features/shared_widgets/chat_widgets.dart';
 
 import 'model_download_controller_test.dart' show FakeModelDownloadBackend;
@@ -990,6 +992,77 @@ void main() {
       expect(find.textContaining('RAM: 540 MB'), findsOneWidget);
       expect(find.textContaining('Qwen3 0.6B Q4_K_M'), findsOneWidget);
     });
+
+    testWidgets(
+      'ChatScreen 3-dot menu has Aumentar tamanho da resposta that opens Settings focused on the slider',
+      (tester) async {
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+
+        final router = GoRouter(
+          initialLocation: '/chat',
+          routes: [
+            GoRoute(
+              path: '/chat',
+              builder: (context, state) => const ChatScreen(),
+            ),
+            GoRoute(
+              path: '/settings',
+              builder: (context, state) => SettingsScreen(
+                initialSection: state.uri.queryParameters['section'],
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              tokenStoreProvider.overrideWithValue(
+                TokenStore(useMemoryOnly: true),
+              ),
+              llmEngineProvider.overrideWithValue(FakeEngine()),
+              deviceTelemetryServiceProvider.overrideWithValue(
+                const _FakeStatsTelemetryService(DeviceTelemetrySnapshot()),
+              ),
+            ],
+            child: MaterialApp.router(
+              theme: LoriTheme.darkTheme,
+              routerConfig: router,
+            ),
+          ),
+        );
+
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('chat_header_menu_button')));
+        await tester.pumpAndSettle();
+
+        final menuItem = find.byKey(const Key('chat_menu_response_length'));
+        expect(menuItem, findsOneWidget);
+        expect(find.text('Aumentar tamanho da resposta'), findsOneWidget);
+
+        await tester.tap(menuItem);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        final settingsWidget =
+            tester.widget<SettingsScreen>(find.byType(SettingsScreen));
+        expect(settingsWidget.initialSection, 'response_length');
+        expect(
+          find.byKey(const Key('settings_max_new_tokens_slider')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
 

@@ -16,7 +16,7 @@ class PromptBuilder {
     required List<ChatMessageRecord> history,
     required String newUserMessage,
     int maxContextTokens = 4096,
-    int reservedGenerationTokens = 512,
+    int reservedGenerationTokens = 1024,
     bool disableThinking = true,
   }) {
     final systemPrompt = personaProvider.buildSystemPrompt(

@@ -34,7 +34,7 @@ class GenerationParams {
     this.temperature = 0.6,
     this.topP = 0.9,
     this.repeatPenalty = 1.1,
-    this.maxNewTokens = 512,
+    this.maxNewTokens = 1024,
     this.disableThinking = true,
     this.seed,
   });

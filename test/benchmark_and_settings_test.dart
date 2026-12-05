@@ -14,6 +14,7 @@ import 'package:lori/data/prefs/token_store.dart';
 import 'package:lori/data/telemetry/device_telemetry_service.dart';
 import 'package:lori/domain/benchmark_service.dart';
 import 'package:lori/domain/models/catalog_model.dart';
+import 'package:lori/domain/models/chat_models.dart';
 import 'package:lori/engine/compute_config.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/benchmark/benchmark_screen.dart';
@@ -515,6 +516,104 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.widget<Switch>(showStatsFinder).value, isTrue);
+      },
+    );
+
+    testWidgets(
+      'SettingsScreen max_new_tokens slider defaults to 1024, warns above 2560, and persists immediately',
+      (tester) async {
+        expect(const GenerationParams().maxNewTokens, 1024);
+
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+        final fakeEngine = FakeEngine(tokenDelay: Duration.zero);
+        final fakeTelemetry = _FakeTelemetryService(const [
+          DeviceTelemetrySnapshot(
+            systemTotalRamMb: 8192,
+            hasVulkanHardware: false,
+          ),
+        ]);
+
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        Widget buildSettings({String? section}) => ProviderScope(
+              overrides: [
+                appDatabaseProvider.overrideWithValue(db),
+                tokenStoreProvider.overrideWithValue(
+                  TokenStore(useMemoryOnly: true),
+                ),
+                llmEngineProvider.overrideWithValue(fakeEngine),
+                deviceTelemetryServiceProvider.overrideWithValue(fakeTelemetry),
+              ],
+              child: MaterialApp(
+                theme: LoriTheme.darkTheme,
+                home: SettingsScreen(initialSection: section),
+              ),
+            );
+
+        await tester.pumpWidget(buildSettings());
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        final sliderFinder =
+            find.byKey(const Key('settings_max_new_tokens_slider'));
+        expect(sliderFinder, findsOneWidget);
+        final initialSlider = tester.widget<Slider>(sliderFinder);
+        expect(initialSlider.value, 1024.0);
+        expect(initialSlider.min, 512.0);
+        expect(initialSlider.max, 8192.0);
+        expect(initialSlider.divisions, 15);
+        expect(find.text('Tamanho máximo da resposta: 1024 tokens'), findsOneWidget);
+        expect(
+          find.byKey(const Key('settings_max_new_tokens_warning')),
+          findsNothing,
+        );
+
+        // At 2560 tokens, warning must still be hidden.
+        tester.widget<Slider>(sliderFinder).onChanged!(2560);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Tamanho máximo da resposta: 2560 tokens'), findsOneWidget);
+        expect(
+          find.byKey(const Key('settings_max_new_tokens_warning')),
+          findsNothing,
+        );
+        expect(await db.getSetting('max_new_tokens'), '2560');
+
+        // Above 2560 (e.g. 3072), warning appears and persists immediately.
+        tester.widget<Slider>(sliderFinder).onChanged!(3072);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Tamanho máximo da resposta: 3072 tokens'), findsOneWidget);
+        expect(
+          find.byKey(const Key('settings_max_new_tokens_warning')),
+          findsOneWidget,
+        );
+        expect(await db.getSetting('max_new_tokens'), '3072');
+
+        // Rebuild without tapping "Salvar configurações" -> persisted value stays.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(buildSettings(section: 'response_length'));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<Slider>(sliderFinder).value, 3072.0);
+        expect(
+          find.byKey(const Key('settings_max_new_tokens_warning')),
+          findsOneWidget,
+        );
       },
     );
   });

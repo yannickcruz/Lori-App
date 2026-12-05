@@ -932,6 +932,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
           PopupMenuButton<String>(
+            key: const Key('chat_header_menu_button'),
             icon: const Icon(
               Icons.more_vert_rounded,
               color: LoriTokens.textPrimary,
@@ -947,6 +948,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   context
                       .push('/models')
                       .then((_) => _refreshModelStateAndPreload());
+                case 'response_length':
+                  context
+                      .push('/settings?section=response_length')
+                      .then((_) => _refreshModelStateAndPreload());
                 case 'clear':
                   _clearCurrentConversation();
                 case 'settings':
@@ -959,6 +964,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               PopupMenuItem(value: 'new', child: Text('Nova conversa')),
               PopupMenuItem(value: 'history', child: Text('Histórico')),
               PopupMenuItem(value: 'models', child: Text('Trocar modelo')),
+              PopupMenuItem(
+                key: Key('chat_menu_response_length'),
+                value: 'response_length',
+                child: Text('Aumentar tamanho da resposta'),
+              ),
               PopupMenuItem(value: 'clear', child: Text('Limpar conversa')),
               PopupMenuItem(value: 'settings', child: Text('Configurações')),
             ],

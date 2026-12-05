@@ -14,17 +14,27 @@ import '../shared_widgets/shared_components.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   final VoidCallback? onOpenBenchmark;
+  final String? initialSection;
 
-  const SettingsScreen({super.key, this.onOpenBenchmark});
+  const SettingsScreen({
+    super.key,
+    this.onOpenBenchmark,
+    this.initialSection,
+  });
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  static const int _minResponseTokens = 512;
+  static const int _maxResponseTokens = 8192;
+  static const int _responseTokenStep = 512;
+  static const int _responseWarningThreshold = 2560;
+
   double _temperature = 0.6;
   int _contextLength = 4096;
-  int _maxNewTokens = 512;
+  int _maxNewTokens = 1024;
   bool _showChatStats = false;
   ComputeBackendMode _computeMode = ComputeBackendMode.auto;
   int _gpuLayers = -1;
@@ -34,6 +44,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   DeviceTelemetrySnapshot? _telemetry;
   bool _probingHardware = true;
 
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _responseLengthKey = GlobalKey();
   final TextEditingController _personaCtrl = TextEditingController();
   final TextEditingController _hfTokenCtrl = TextEditingController();
 
@@ -41,13 +53,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void initState() {
     super.initState();
     _loadSettings();
+    if (widget.initialSection == 'response_length') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToResponseLength();
+      });
+    }
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _personaCtrl.dispose();
     _hfTokenCtrl.dispose();
     super.dispose();
+  }
+
+  int _snapResponseTokens(num value) {
+    final clamped = value.clamp(_minResponseTokens, _maxResponseTokens);
+    final steps = ((clamped - _minResponseTokens) / _responseTokenStep).round();
+    return (_minResponseTokens + steps * _responseTokenStep)
+        .clamp(_minResponseTokens, _maxResponseTokens);
+  }
+
+  void _scrollToResponseLength() {
+    if (!mounted) return;
+    final ctx = _responseLengthKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.15,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   Future<void> _loadSettings() async {
@@ -62,7 +100,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       setState(() {
         _temperature = double.tryParse(settings['temperature'] ?? '') ?? 0.6;
         _contextLength = int.tryParse(settings['context_length'] ?? '') ?? 4096;
-        _maxNewTokens = int.tryParse(settings['max_new_tokens'] ?? '') ?? 512;
+        _maxNewTokens = _snapResponseTokens(
+          int.tryParse(settings['max_new_tokens'] ?? '') ?? 1024,
+        );
         _showChatStats =
             (settings[ComputeSettingsKeys.showChatStats] ?? 'false')
                     .toLowerCase() ==
@@ -166,6 +206,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: const SectionTitle('CONFIGURAÇÕES'),
       ),
       body: ListView(
+        controller: _scrollController,
         padding: const EdgeInsets.all(LoriTokens.screenPaddingH),
         children: [
           const SectionTitle('PARÂMETROS DE GERAÇÃO'),
@@ -185,6 +226,103 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   divisions: 11,
                   activeColor: LoriTokens.accent,
                   onChanged: (v) => setState(() => _temperature = v),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  key: _responseLengthKey,
+                  padding: widget.initialSection == 'response_length'
+                      ? const EdgeInsets.all(10)
+                      : EdgeInsets.zero,
+                  decoration: widget.initialSection == 'response_length'
+                      ? BoxDecoration(
+                          color: LoriTokens.accent.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: LoriTokens.accent.withValues(alpha: 0.65),
+                          ),
+                        )
+                      : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tamanho máximo da resposta: $_maxNewTokens tokens',
+                        style: LoriTypography.tileLabel,
+                      ),
+                      Slider(
+                        key: const Key('settings_max_new_tokens_slider'),
+                        value: _maxNewTokens.toDouble(),
+                        min: _minResponseTokens.toDouble(),
+                        max: _maxResponseTokens.toDouble(),
+                        divisions: (_maxResponseTokens - _minResponseTokens) ~/
+                            _responseTokenStep,
+                        label: '$_maxNewTokens tokens',
+                        activeColor: LoriTokens.accent,
+                        onChanged: (v) async {
+                          final snapped = _snapResponseTokens(v);
+                          if (snapped == _maxNewTokens) return;
+                          setState(() => _maxNewTokens = snapped);
+                          await ref.read(appDatabaseProvider).setSetting(
+                                'max_new_tokens',
+                                snapped.toString(),
+                              );
+                        },
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '512',
+                                style: LoriTypography.messageTime,
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                'Padrão: 1024',
+                                style: LoriTypography.messageTime,
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                '8192',
+                                style: LoriTypography.messageTime,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_maxNewTokens > _responseWarningThreshold) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          key: const Key('settings_max_new_tokens_warning'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(top: 1),
+                              child: Icon(
+                                Icons.warning_amber_rounded,
+                                size: 15,
+                                color: LoriTokens.warning,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Acima de $_responseWarningThreshold tokens pode deixar a resposta mais lenta, aquecer/consumir mais bateria, encurtar o histórico na memória e aumentar o risco de repetições.',
+                                style: LoriTypography.messageTime.copyWith(
+                                  color: LoriTokens.warning,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Row(

@@ -244,7 +244,7 @@ class ChatService {
       final maxCtx =
           int.tryParse(await db.getSetting('context_length') ?? '') ?? 4096;
       final maxNew =
-          int.tryParse(await db.getSetting('max_new_tokens') ?? '') ?? 512;
+          int.tryParse(await db.getSetting('max_new_tokens') ?? '') ?? 1024;
 
       final loadError = await ensureActiveModelLoaded(
         contextLength: maxCtx,
