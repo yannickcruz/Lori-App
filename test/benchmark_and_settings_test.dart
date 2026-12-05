@@ -619,5 +619,113 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'SettingsScreen auto-persists temperature, context, persona, HF token and unloads loaded engine on compute/context change',
+      (tester) async {
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+        final tokenStore = TokenStore(useMemoryOnly: true);
+        final fakeEngine = FakeEngine(tokenDelay: Duration.zero);
+        await fakeEngine.load('dummy.gguf', contextLength: 4096);
+        expect(fakeEngine.isLoaded, isTrue);
+
+        final fakeTelemetry = _FakeTelemetryService(const [
+          DeviceTelemetrySnapshot(
+            systemTotalRamMb: 8192,
+            hasVulkanHardware: false,
+          ),
+        ]);
+
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              tokenStoreProvider.overrideWithValue(tokenStore),
+              llmEngineProvider.overrideWithValue(fakeEngine),
+              deviceTelemetryServiceProvider.overrideWithValue(fakeTelemetry),
+            ],
+            child: MaterialApp(
+              theme: LoriTheme.darkTheme,
+              home: const SettingsScreen(),
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Salvar configurações'), findsNothing);
+
+        // 1. Temperature slider auto-persists immediately.
+        final tempSlider = find.byKey(const Key('settings_temperature_slider'));
+        tester.widget<Slider>(tempSlider).onChanged!(0.9);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(await db.getSetting('temperature'), '0.90');
+
+        // 2. Context dropdown auto-persists & unloads loaded model cleanly.
+        await tester.tap(find.byKey(const Key('settings_context_length_dropdown')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('8192 tokens').last);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(await db.getSetting('context_length'), '8192');
+        expect(fakeEngine.isLoaded, isFalse);
+
+        // 3. Persona text auto-persists after debounce & "Restaurar padrão da Lori" clears immediately.
+        final listScrollable = find.byType(Scrollable).first;
+        final personaFinder = find.byKey(const Key('settings_persona_field'));
+        await tester.scrollUntilVisible(
+          personaFinder,
+          250,
+          scrollable: listScrollable,
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(personaFinder, 'Seja bem direta.');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(await db.getSetting('custom_persona'), 'Seja bem direta.');
+
+        await tester.ensureVisible(find.text('Restaurar padrão da Lori'));
+        await tester.tap(find.text('Restaurar padrão da Lori'));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(await db.getSetting('custom_persona'), '');
+
+        // 4. HF token text auto-persists after debounce.
+        final hfFinder = find.byKey(const Key('settings_hf_token_field'));
+        await tester.scrollUntilVisible(
+          hfFinder,
+          250,
+          scrollable: listScrollable,
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(hfFinder, 'hf_autosave_token');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(await tokenStore.getHfToken(), 'hf_autosave_token');
+      },
+    );
   });
 }
