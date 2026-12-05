@@ -445,5 +445,77 @@ void main() {
         'vulkan',
       );
     });
+
+    testWidgets(
+      'SettingsScreen persists show_chat_stats immediately without tapping Salvar configurações',
+      (tester) async {
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+        final fakeEngine = FakeEngine(tokenDelay: Duration.zero);
+        final fakeTelemetry = _FakeTelemetryService(const [
+          DeviceTelemetrySnapshot(
+            systemTotalRamMb: 8192,
+            hasVulkanHardware: false,
+          ),
+        ]);
+
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        Widget buildSettings() => ProviderScope(
+              overrides: [
+                appDatabaseProvider.overrideWithValue(db),
+                tokenStoreProvider.overrideWithValue(
+                  TokenStore(useMemoryOnly: true),
+                ),
+                llmEngineProvider.overrideWithValue(fakeEngine),
+                deviceTelemetryServiceProvider.overrideWithValue(fakeTelemetry),
+              ],
+              child: MaterialApp(
+                theme: LoriTheme.darkTheme,
+                home: const SettingsScreen(),
+              ),
+            );
+
+        await tester.pumpWidget(buildSettings());
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        final showStatsFinder =
+            find.byKey(const Key('settings_show_chat_stats_switch'));
+        await tester.ensureVisible(showStatsFinder);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(showStatsFinder).value, isFalse);
+
+        await tester.tap(showStatsFinder);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<Switch>(showStatsFinder).value, isTrue);
+        expect(
+          await db.getSetting(ComputeSettingsKeys.showChatStats),
+          'true',
+        );
+
+        // Unmount and mount a fresh SettingsScreen (simulating navigating back
+        // without clicking "Salvar configurações" and returning later).
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(buildSettings());
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<Switch>(showStatsFinder).value, isTrue);
+      },
+    );
   });
 }

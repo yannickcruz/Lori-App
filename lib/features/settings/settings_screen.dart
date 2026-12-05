@@ -250,7 +250,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       key: const Key('settings_show_chat_stats_switch'),
                       value: _showChatStats,
                       activeThumbColor: LoriTokens.accent,
-                      onChanged: (v) => setState(() => _showChatStats = v),
+                      onChanged: (v) async {
+                        setState(() => _showChatStats = v);
+                        await ref.read(appDatabaseProvider).setSetting(
+                              ComputeSettingsKeys.showChatStats,
+                              v.toString(),
+                            );
+                      },
                     ),
                   ],
                 ),
