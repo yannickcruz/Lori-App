@@ -10,6 +10,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../domain/model_download_controller.dart';
 import '../../domain/models/catalog_model.dart';
+import '../about/author_credits.dart';
 import '../shared_widgets/lori_card.dart';
 import '../shared_widgets/lori_scaffold.dart';
 import '../shared_widgets/model_summary_card.dart';
@@ -376,6 +377,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 12),
+
+                // 8. Créditos discretos do autor
+                Column(
+                  children: [
+                    Text(
+                      'Desenvolvido por ${LoriAuthorCredits.authorName}',
+                      style: LoriTypography.messageTime.copyWith(
+                        fontSize: 12,
+                        color: LoriTokens.textHint,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 2),
+                    InkWell(
+                      key: const Key('home_author_github_link'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => LoriAuthorCredits.openGitHub(context),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.code_rounded,
+                              size: 13,
+                              color: LoriTokens.accentSoft.withValues(alpha: 0.72),
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                LoriAuthorCredits.githubUrl,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: LoriTypography.messageTime.copyWith(
+                                  fontSize: 11.5,
+                                  color: LoriTokens.accentSoft
+                                      .withValues(alpha: 0.78),
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: LoriTokens.accentSoft
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
               ],

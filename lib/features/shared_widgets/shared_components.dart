@@ -53,9 +53,13 @@ class NeonOutlinedButton extends StatelessWidget {
                 Icon(icon, size: 16, color: LoriTokens.accent),
                 const SizedBox(width: 6),
               ],
-              Text(
-                label,
-                style: LoriTypography.chipLabel.copyWith(fontSize: 13.5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: LoriTypography.chipLabel.copyWith(fontSize: 13.5),
+                ),
               ),
             ],
           ),

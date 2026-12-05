@@ -6,6 +6,7 @@ import '../shared_widgets/chat_widgets.dart';
 import '../shared_widgets/lori_card.dart';
 import '../shared_widgets/lori_scaffold.dart';
 import '../shared_widgets/shared_components.dart';
+import 'author_credits.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
@@ -56,9 +57,115 @@ class AboutScreen extends StatelessWidget {
                 SectionTitle('AVISO SOBRE MODELOS COMPACTOS'),
                 SizedBox(height: 8),
                 Text(
-                  'Modelos compactos (0.6B a 1.7B parâmetros) são otimizados para rodar em celulares, mas podem cometer erros factuais. '
+                  'Modelos compactos (0.6B a 2B parâmetros) são otimizados para rodar em celulares, mas podem cometer erros factuais. '
                   'Para cálculos, alarmes e timers, a Lori utiliza ferramentas determinísticas do próprio aplicativo para garantir precisão.',
                   style: LoriTypography.ctaSubtitle,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          LoriCard(
+            borderColor: LoriTokens.borderAccent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionTitle('CRÉDITOS E AUTORIA'),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: LoriTokens.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: LoriTokens.borderAccent),
+                      ),
+                      child: const Icon(
+                        Icons.person_rounded,
+                        color: LoriTokens.accent,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Desenvolvido por',
+                            style: LoriTypography.messageTime.copyWith(
+                              fontSize: 11.5,
+                              color: LoriTokens.textHint,
+                            ),
+                          ),
+                          const Text(
+                            LoriAuthorCredits.authorName,
+                            style: LoriTypography.modelName,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Autor e criador da Lori — assistente pessoal offline com inferência local em dispositivos Android.',
+                  style: LoriTypography.ctaSubtitle,
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  key: const Key('about_author_github_button'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => LoriAuthorCredits.openGitHub(context),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: LoriTokens.surfaceInputInner,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: LoriTokens.borderSubtle),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.code_rounded,
+                          color: LoriTokens.accent,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'GitHub oficial do autor',
+                                style: LoriTypography.messageTime.copyWith(
+                                  fontSize: 11,
+                                  color: LoriTokens.textHint,
+                                ),
+                              ),
+                              Text(
+                                LoriAuthorCredits.githubUrl,
+                                style: LoriTypography.ctaSubtitle.copyWith(
+                                  color: LoriTokens.accentSoft,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.open_in_new_rounded,
+                          color: LoriTokens.accent,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),

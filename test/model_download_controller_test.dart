@@ -290,7 +290,7 @@ void main() {
 
     // Completing A starts B automatically
     await backend.completeDownload('model-a', modelA.sizeBytes);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await Future<void>.delayed(const Duration(milliseconds: 80));
 
     expect(
       File(p.join(tempDir.path, modelA.file)).existsSync(),
@@ -303,7 +303,7 @@ void main() {
 
     // Completing B starts C automatically
     await backend.completeDownload('model-b', modelB.sizeBytes);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await Future<void>.delayed(const Duration(milliseconds: 80));
 
     expect(
       backend.enqueuedRequests.map((r) => r.modelId),

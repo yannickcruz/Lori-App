@@ -706,6 +706,8 @@ class ModelDownloadController extends ChangeNotifier {
       } catch (_) {}
     }
 
+    if (_disposed) return;
+
     await db.setSetting(
       '$_metadataSettingPrefix${model.id}',
       jsonEncode({
@@ -714,8 +716,11 @@ class ModelDownloadController extends ChangeNotifier {
       }),
     );
 
+    if (_disposed) return;
+
     final existingItem = _state.items[model.id];
     final dbRec = await db.getInstalledModel(model.id);
+    if (_disposed) return;
     final prevProgress = existingItem?.progress ?? (dbRec?.progress ?? 0.0);
     final prevBytes =
         existingItem?.downloadedBytes ?? (dbRec?.downloadedBytes ?? 0);
@@ -1053,10 +1058,14 @@ class ModelDownloadController extends ChangeNotifier {
     if (_isPumpingQueue) return;
     _isPumpingQueue = true;
     try {
-      while (_state.activeModelId == null && _state.fifoQueue.isNotEmpty) {
+      while (!_disposed &&
+          _state.activeModelId == null &&
+          _state.fifoQueue.isNotEmpty) {
         final nextQueue = List<String>.from(_state.fifoQueue);
         final nextId = nextQueue.removeAt(0);
+        if (_disposed) return;
         await _savePersistedQueue(nextQueue);
+        if (_disposed) return;
 
         final nextItems = Map<String, ModelDownloadItemState>.from(_state.items);
         for (int i = 0; i < nextQueue.length; i++) {
@@ -1069,6 +1078,7 @@ class ModelDownloadController extends ChangeNotifier {
         _updateState(fifoQueue: nextQueue, items: nextItems);
 
         final catalog = await catalogRepository.loadCatalog();
+        if (_disposed) return;
         final nextModel = catalog.findById(nextId);
         if (nextModel == null) {
           nextItems.remove(nextId);
@@ -1078,6 +1088,7 @@ class ModelDownloadController extends ChangeNotifier {
 
         try {
           await modelManager.validateDownloadPreconditions(nextModel);
+          if (_disposed) return;
           await _startOrResumeInternal(nextModel);
           break;
         } on LoriException catch (e) {

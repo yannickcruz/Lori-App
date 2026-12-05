@@ -19,6 +19,8 @@ import 'package:lori/domain/model_manager.dart';
 import 'package:lori/domain/models/catalog_model.dart';
 import 'package:lori/domain/models/chat_models.dart';
 import 'package:lori/engine/fake_engine.dart';
+import 'package:lori/features/about/about_screen.dart';
+import 'package:lori/features/about/author_credits.dart';
 import 'package:lori/features/chat/chat_screen.dart';
 import 'package:lori/features/home/home_screen.dart';
 import 'package:lori/features/models/models_screen.dart';
@@ -767,6 +769,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Msg #30'), findsOneWidget);
       expect(find.byKey(const Key('chat_scroll_to_bottom_button')), findsNothing);
+    });
+
+    testWidgets(
+      'HomeScreen shows discreet author credits and AboutScreen shows explicit authorship and GitHub',
+      (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      // 1. HomeScreen discreet credits below everything
+      await tester.pumpWidget(buildTestable(const HomeScreen(), db));
+      await tester.pump();
+
+      await tester.ensureVisible(
+        find.byKey(const Key('home_author_github_link')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Desenvolvido por ${LoriAuthorCredits.authorName}'),
+        findsOneWidget,
+      );
+      expect(find.text(LoriAuthorCredits.githubUrl), findsOneWidget);
+
+      // 2. AboutScreen explicit credits card
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: LoriTheme.darkTheme,
+          home: const AboutScreen(),
+        ),
+      );
+      await tester.pump();
+
+      final aboutGitHubFinder =
+          find.byKey(const Key('about_author_github_button'));
+      await tester.scrollUntilVisible(
+        aboutGitHubFinder,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(aboutGitHubFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('CRÉDITOS E AUTORIA'), findsOneWidget);
+      expect(find.text(LoriAuthorCredits.authorName), findsOneWidget);
+      expect(find.text('GitHub oficial do autor'), findsOneWidget);
+      expect(find.text(LoriAuthorCredits.githubUrl), findsOneWidget);
+
+      await tester.tap(aboutGitHubFinder);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Link do GitHub copiado!'), findsOneWidget);
     });
   });
 }
