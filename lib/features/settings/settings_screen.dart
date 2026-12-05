@@ -181,10 +181,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Contexto máximo:',
-                      style: LoriTypography.tileLabel,
+                    const Expanded(
+                      child: Text(
+                        'Contexto máximo:',
+                        style: LoriTypography.tileLabel,
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     DropdownButton<int>(
                       value: _contextLength,
                       dropdownColor: LoriTokens.surfaceElevated,

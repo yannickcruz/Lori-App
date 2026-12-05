@@ -1,0 +1,431 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:lori/core/di/app_providers.dart';
+import 'package:lori/core/theme/app_theme.dart';
+import 'package:lori/data/catalog/catalog_repository.dart';
+import 'package:lori/data/db/app_database.dart';
+import 'package:lori/data/prefs/token_store.dart';
+import 'package:lori/data/telemetry/device_telemetry_service.dart';
+import 'package:lori/domain/benchmark_service.dart';
+import 'package:lori/domain/models/catalog_model.dart';
+import 'package:lori/engine/compute_config.dart';
+import 'package:lori/engine/fake_engine.dart';
+import 'package:lori/features/benchmark/benchmark_screen.dart';
+import 'package:lori/features/settings/settings_screen.dart';
+
+class _FakeTelemetryService implements DeviceTelemetryService {
+  final List<DeviceTelemetrySnapshot> snapshots;
+  int _idx = 0;
+
+  _FakeTelemetryService(this.snapshots);
+
+  @override
+  Future<DeviceTelemetrySnapshot> getSnapshot() async {
+    final snap = snapshots[_idx < snapshots.length ? _idx : snapshots.length - 1];
+    _idx++;
+    return snap;
+  }
+}
+
+class _FileAssetBundle extends CachingAssetBundle {
+  final String content;
+  _FileAssetBundle(this.content);
+
+  @override
+  Future<ByteData> load(String key) async {
+    final bytes = Uint8List.fromList(utf8.encode(content));
+    return ByteData.sublistView(bytes);
+  }
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async => content;
+}
+
+void main() {
+  group('Etapa 6: BenchmarkService & Acceleration UI Tests', () {
+    test('BenchmarkService evaluates CPU vs Vulkan objectively without assuming GPU wins', () {
+      const cpuFast = BenchmarkRunResult(
+        targetMode: ComputeBackendMode.cpu,
+        succeeded: true,
+        effectiveBackend: 'CPU',
+        resolvedGpuLayers: 0,
+        evalTokensPerSec: 26.0,
+        promptTokensPerSec: 110.0,
+      );
+      const vkSlower = BenchmarkRunResult(
+        targetMode: ComputeBackendMode.vulkan,
+        succeeded: true,
+        effectiveBackend: 'Vulkan',
+        resolvedGpuLayers: 24,
+        evalTokensPerSec: 19.5,
+        promptTokensPerSec: 160.0,
+      );
+
+      final (verdictSlow, recModeSlow, recLayersSlow, _) =
+          BenchmarkService.evaluateComparison(
+        cpu: cpuFast,
+        vulkan: vkSlower,
+        testedVulkanGpuLayers: 24,
+      );
+      expect(verdictSlow, BenchmarkVerdict.useCpu);
+      expect(recModeSlow, ComputeBackendMode.cpu);
+      expect(recLayersSlow, 0);
+
+      const vkFaster = BenchmarkRunResult(
+        targetMode: ComputeBackendMode.vulkan,
+        succeeded: true,
+        effectiveBackend: 'Vulkan',
+        resolvedGpuLayers: 16,
+        evalTokensPerSec: 34.0,
+        promptTokensPerSec: 280.0,
+      );
+      final (verdictFast, recModeFast, recLayersFast, _) =
+          BenchmarkService.evaluateComparison(
+        cpu: cpuFast,
+        vulkan: vkFaster,
+        testedVulkanGpuLayers: 16,
+      );
+      expect(verdictFast, BenchmarkVerdict.useHybrid);
+      expect(recModeFast, ComputeBackendMode.vulkan);
+      expect(recLayersFast, 16);
+
+      const vkUnavailable = BenchmarkRunResult(
+        targetMode: ComputeBackendMode.vulkan,
+        succeeded: false,
+        failureReasonPt: 'Driver Vulkan indisponível',
+        effectiveBackend: 'CPU',
+        resolvedGpuLayers: 0,
+      );
+      final (verdictUnavail, recModeUnavail, _, _) =
+          BenchmarkService.evaluateComparison(
+        cpu: cpuFast,
+        vulkan: vkUnavailable,
+        testedVulkanGpuLayers: -1,
+      );
+      expect(verdictUnavail, BenchmarkVerdict.vulkanUnavailable);
+      expect(recModeUnavail, ComputeBackendMode.cpu);
+    });
+
+    test('BenchmarkService runs full CPU vs Vulkan stability comparison via FakeEngine', () async {
+      final tempDir = await Directory.systemTemp.createTemp('lori_bench_svc_');
+      addTearDown(() async {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final modelFile = File('${tempDir.path}/qwen3-0.6b.gguf')
+        ..writeAsBytesSync([1, 2, 3]);
+
+      final engine = FakeEngine(
+        tokenDelay: Duration.zero,
+        fakeProbeResult: const ComputeProbeResult(
+          vulkanAvailable: true,
+          devices: [
+            GpuDeviceSnapshot(
+              name: 'Vulkan0',
+              description: 'Adreno (TM) 740',
+              backendName: 'vulkan',
+              isSoftwareRenderer: false,
+            ),
+          ],
+        ),
+      );
+      final telemetry = _FakeTelemetryService(const [
+        DeviceTelemetrySnapshot(
+          processPssMb: 480,
+          systemAvailRamMb: 4100,
+          systemTotalRamMb: 8192,
+          batteryTempCelsius: 34.0,
+          thermalStatusCode: 0,
+          thermalStatusLabel: 'Normal',
+          hasVulkanHardware: true,
+          vulkanVersion: '1.3.256',
+          socModel: 'SM8550',
+        ),
+        DeviceTelemetrySnapshot(
+          processPssMb: 620,
+          systemAvailRamMb: 3800,
+          systemTotalRamMb: 8192,
+          batteryTempCelsius: 36.5,
+          thermalStatusCode: 1,
+          thermalStatusLabel: 'Leve',
+          hasVulkanHardware: true,
+          vulkanVersion: '1.3.256',
+          socModel: 'SM8550',
+        ),
+      ]);
+
+      final service = BenchmarkService(
+        engine: engine,
+        telemetryService: telemetry,
+      );
+
+      final report = await service.runComparison(
+        modelPath: modelFile.path,
+        modelDisplayName: 'Qwen3 0.6B Q4_K_M',
+        modelFileName: 'Qwen3-0.6B-Q4_K_M.gguf',
+        quantizationLabel: 'Q4_K_M',
+        contextLength: 4096,
+        vulkanGpuLayers: 16,
+        stabilityMode: true,
+      );
+
+      expect(report.cpuResult.succeeded, isTrue);
+      expect(report.vulkanResult.succeeded, isTrue);
+      expect(report.cpuResult.iterations, 3);
+      expect(report.vulkanResult.iterations, 3);
+      expect(report.vulkanResult.resolvedGpuLayers, 16);
+      expect(report.vulkanResult.evalTokensPerSec, greaterThan(report.cpuResult.evalTokensPerSec));
+      expect(report.verdict, BenchmarkVerdict.useHybrid);
+      expect(report.recommendedMode, ComputeBackendMode.vulkan);
+      expect(report.recommendedGpuLayers, 16);
+    });
+
+    testWidgets('SettingsScreen displays Vulkan probe, mode selector, hybrid layers and persists settings', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      await db.setSetting(
+        ComputeSettingsKeys.vulkanBlockedReason,
+        'Recuperado de falha anterior em Vulkan.',
+      );
+
+      final fakeEngine = FakeEngine(
+        tokenDelay: Duration.zero,
+        fakeProbeResult: const ComputeProbeResult(
+          vulkanAvailable: true,
+          devices: [
+            GpuDeviceSnapshot(
+              name: 'Vulkan0',
+              description: 'Adreno (TM) 740',
+              backendName: 'vulkan',
+              isSoftwareRenderer: false,
+            ),
+          ],
+        ),
+      );
+      final fakeTelemetry = _FakeTelemetryService(const [
+        DeviceTelemetrySnapshot(
+          systemTotalRamMb: 8192,
+          hasVulkanHardware: true,
+          vulkanVersion: '1.3.256',
+          socModel: 'SM8550',
+        ),
+      ]);
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            tokenStoreProvider.overrideWithValue(TokenStore(useMemoryOnly: true)),
+            llmEngineProvider.overrideWithValue(fakeEngine),
+            deviceTelemetryServiceProvider.overrideWithValue(fakeTelemetry),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pumpAndSettle();
+
+      final listScrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('compute_mode_vulkan')),
+        250,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Adreno (TM) 740'), findsOneWidget);
+      expect(find.textContaining('SM8550'), findsOneWidget);
+      expect(find.textContaining('Recuperado de falha anterior em Vulkan.'), findsOneWidget);
+
+      // Select GPU Vulkan mode & disable auto gpuLayers to pick hybrid 16 layers
+      await tester.tap(find.byKey(const Key('compute_mode_vulkan')));
+      await tester.pump();
+      expect(find.byKey(const Key('gpu_layers_controls')), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('gpu_layers_auto_switch')),
+        200,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('gpu_layers_auto_switch')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('16 camadas na GPU Vulkan'), findsOneWidget);
+
+      // Switching to CPU hides gpu_layers_controls, then back to Vulkan
+      final cpuModeFinder = find.byKey(const Key('compute_mode_cpu'));
+      await tester.ensureVisible(cpuModeFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(cpuModeFinder);
+      await tester.pump();
+      expect(find.byKey(const Key('gpu_layers_controls')), findsNothing);
+
+      final vkModeFinder = find.byKey(const Key('compute_mode_vulkan'));
+      await tester.ensureVisible(vkModeFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(vkModeFinder);
+      await tester.pump();
+
+      await tester.scrollUntilVisible(
+        find.text('Salvar configurações'),
+        250,
+        scrollable: listScrollable,
+      );
+      await tester.ensureVisible(find.text('Salvar configurações'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salvar configurações'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        await db.getSetting(ComputeSettingsKeys.backendMode),
+        'vulkan',
+      );
+      expect(
+        await db.getSetting(ComputeSettingsKeys.gpuLayers),
+        '16',
+      );
+    });
+
+    testWidgets('BenchmarkScreen runs comparison and applies recommended configuration', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      late Directory tempDir;
+      late File modelFile;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('lori_bench_ui_');
+        modelFile = File('${tempDir.path}/Qwen3-0.6B-Q4_K_M.gguf')
+          ..writeAsBytesSync([1, 2, 3]);
+        await db.upsertInstalledModel(
+          InstalledModelRecord(
+            id: 'qwen3-0.6b-q4km',
+            path: modelFile.path,
+            sizeBytes: 3,
+            status: InstalledModelStatus.ready,
+            downloadedBytes: 3,
+            downloadedAt: DateTime.now(),
+          ),
+        );
+        await db.setSetting('active_model_id', 'qwen3-0.6b-q4km');
+      });
+      addTearDown(() async {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final catalogRepo = CatalogRepository(
+        bundle: _FileAssetBundle(File('assets/catalog.json').readAsStringSync()),
+      );
+      final fakeEngine = FakeEngine(
+        tokenDelay: Duration.zero,
+        fakeProbeResult: const ComputeProbeResult(
+          vulkanAvailable: true,
+          devices: [
+            GpuDeviceSnapshot(
+              name: 'Vulkan0',
+              description: 'Adreno (TM) 740',
+              backendName: 'vulkan',
+              isSoftwareRenderer: false,
+            ),
+          ],
+        ),
+      );
+      final fakeTelemetry = _FakeTelemetryService(const [
+        DeviceTelemetrySnapshot(
+          processPssMb: 420,
+          systemAvailRamMb: 4200,
+          systemTotalRamMb: 8192,
+          batteryTempCelsius: 33.5,
+          thermalStatusCode: 0,
+          thermalStatusLabel: 'Normal',
+          hasVulkanHardware: true,
+          vulkanVersion: '1.3.256',
+          socModel: 'SM8550',
+        ),
+      ]);
+
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            catalogRepositoryProvider.overrideWithValue(catalogRepo),
+            llmEngineProvider.overrideWithValue(fakeEngine),
+            deviceTelemetryServiceProvider.overrideWithValue(fakeTelemetry),
+          ],
+          child: MaterialApp(
+            theme: LoriTheme.darkTheme,
+            home: const BenchmarkScreen(),
+          ),
+        ),
+      );
+
+      for (int i = 0;
+          i < 20 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+          i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(find.byKey(const Key('start_benchmark_button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('start_benchmark_button')));
+      for (int i = 0;
+          i < 30 &&
+              find
+                  .byKey(const Key('apply_benchmark_recommendation_button'))
+                  .evaluate()
+                  .isEmpty;
+          i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(find.text('RESULTADO E RECOMENDAÇÃO'), findsOneWidget);
+      expect(find.text('COMPARATIVO DETALHADO'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const Key('apply_benchmark_recommendation_button')),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+
+      expect(
+        await db.getSetting(ComputeSettingsKeys.backendMode),
+        'vulkan',
+      );
+    });
+  });
+}
