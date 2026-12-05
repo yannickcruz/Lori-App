@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lori/core/di/app_providers.dart';
 import 'package:lori/core/theme/app_theme.dart';
+import 'package:lori/core/theme/app_tokens.dart';
 import 'package:lori/data/db/app_database.dart';
 import 'package:lori/engine/fake_engine.dart';
 import 'package:lori/features/tasks/tasks_screen.dart';
@@ -180,6 +181,39 @@ void main() {
       final oldHeaderTop = tester.getTopLeft(find.textContaining('20/11/2026')).dy;
       // Verify visible vertical gap (>= 24px) between the end of group 1 and header of group 2
       expect(oldHeaderTop - recentBottom, greaterThanOrEqualTo(24));
+    });
+
+    testWidgets('Task status SnackBar uses cyan Desfazer action and auto-dismisses after 5 seconds', (tester) async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      await tester.runAsync(() async {
+        await db.addTask('Comprar café');
+      });
+
+      await tester.pumpWidget(buildTestableTasks(db));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+
+      await tester.tap(find.text('Feito'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tarefa movida para o Histórico como Feito.'), findsOneWidget);
+      final action = tester.widget<SnackBarAction>(find.byType(SnackBarAction));
+      expect(action.label, 'Desfazer');
+      expect(action.textColor, LoriTokens.accent);
+
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.duration, const Duration(seconds: 5));
+      expect(snackBar.persist, isFalse);
+
+      // Still visible after 4s, disappears automatically after 5s total
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('Tarefa movida para o Histórico como Feito.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Tarefa movida para o Histórico como Feito.'), findsNothing);
     });
   });
 }

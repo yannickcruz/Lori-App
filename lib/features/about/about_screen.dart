@@ -70,7 +70,7 @@ class AboutScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SectionTitle('CRÉDITOS E AUTORIA'),
+                const SectionTitle('CRÉDITOS'),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -108,11 +108,6 @@ class AboutScreen extends StatelessWidget {
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Autor e criador da Lori — assistente pessoal offline com inferência local em dispositivos Android.',
-                  style: LoriTypography.ctaSubtitle,
                 ),
                 const SizedBox(height: 12),
                 InkWell(

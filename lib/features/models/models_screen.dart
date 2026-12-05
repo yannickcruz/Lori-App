@@ -159,11 +159,14 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
+            duration: const Duration(seconds: 5),
+            persist: false,
             content: const Text(
               'Permissão de arquivos negada. Ative o acesso nas configurações do app.',
             ),
             action: SnackBarAction(
               label: 'Configurações',
+              textColor: LoriTokens.accent,
               onPressed: openAppSettings,
             ),
           ),

@@ -818,7 +818,8 @@ void main() {
       await tester.ensureVisible(aboutGitHubFinder);
       await tester.pumpAndSettle();
 
-      expect(find.text('CRÉDITOS E AUTORIA'), findsOneWidget);
+      expect(find.text('CRÉDITOS'), findsOneWidget);
+      expect(find.textContaining('Autor e criador da Lori'), findsNothing);
       expect(find.text(LoriAuthorCredits.authorName), findsOneWidget);
       expect(find.text('GitHub oficial do autor'), findsOneWidget);
       expect(find.text(LoriAuthorCredits.githubUrl), findsOneWidget);

@@ -33,6 +33,8 @@ abstract final class LoriTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: LoriTokens.surfaceElevated,
+        actionTextColor: LoriTokens.accent,
+        disabledActionTextColor: LoriTokens.textHint,
         contentTextStyle: LoriTypography.messageBody.copyWith(fontSize: 14),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(LoriTokens.radiusTile),

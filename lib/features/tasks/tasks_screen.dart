@@ -104,9 +104,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen>
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          duration: const Duration(seconds: 5),
+          persist: false,
           content: Text(message),
           action: SnackBarAction(
             label: 'Desfazer',
+            textColor: LoriTokens.accent,
             onPressed: () async {
               await db.updateTaskStatus(task.id, previousStatus);
               await _loadTasks();
