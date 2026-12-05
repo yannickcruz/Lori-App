@@ -1,6 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:llamadart/llamadart.dart' as llamadart;
 import 'package:lori/data/telemetry/device_telemetry_service.dart';
+import 'package:lori/domain/models/chat_models.dart';
 import 'package:lori/engine/compute_config.dart';
+import 'package:lori/engine/llama_engine.dart';
 
 void main() {
   group('Etapa 1: ComputeBackendMode & InferenceComputeConfig', () {
@@ -122,4 +128,327 @@ void main() {
       expect(snap.socModel, isNotEmpty);
     });
   });
+
+  group('Etapa 3: LlamaEngine Vulkan Probe, Hybrid Offload & CPU Fallback', () {
+    late Directory tempDir;
+    late File dummyModel;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('lori_engine_vulkan_');
+      dummyModel = File('${tempDir.path}/qwen3-0.6b.gguf')
+        ..writeAsBytesSync([0, 1, 2, 3]);
+    });
+
+    tearDown(() async {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    test('Rejects software Vulkan (SwiftShader) in auto mode and runs on CPU', () async {
+      final adapter = _FakeNativeAdapter(
+        listedDevices: const [
+          GpuDeviceSnapshot(
+            name: 'Vulkan0',
+            description: 'SwiftShader Device (Subzero)',
+            backendName: 'vulkan',
+            isSoftwareRenderer: true,
+          ),
+        ],
+      );
+      final engine = LlamaEngine(adapter: adapter);
+
+      final probe = await engine.probeComputeDevices();
+      expect(probe.vulkanAvailable, isFalse);
+      expect(probe.unavailabilityReasonPt, contains('SwiftShader'));
+
+      await engine.load(
+        dummyModel.path,
+        contextLength: 4096,
+        computeConfig: const InferenceComputeConfig(mode: ComputeBackendMode.auto),
+      );
+
+      expect(adapter.loadCalls.length, 1);
+      expect(adapter.loadCalls.single.device, llamadart.ComputeDevice.cpu);
+      expect(adapter.loadCalls.single.gpuLayers, 0);
+      expect(engine.lastLoadResult?.effectiveBackend, 'CPU');
+      expect(engine.lastLoadResult?.fallbackTriggered, isFalse);
+    });
+
+    test('Uses hardware Vulkan and hybrid gpuLayers in auto and vulkan modes', () async {
+      final adapter = _FakeNativeAdapter(
+        listedDevices: const [
+          GpuDeviceSnapshot(
+            name: 'Vulkan0',
+            description: 'Adreno (TM) 740',
+            backendName: 'vulkan',
+            isSoftwareRenderer: false,
+            memoryTotalBytes: 4000 * 1024 * 1024,
+          ),
+        ],
+        backendNameAfterLoad: 'Vulkan',
+        resolvedLayersAfterLoad: 16,
+      );
+      final engine = LlamaEngine(adapter: adapter);
+
+      await engine.load(
+        dummyModel.path,
+        contextLength: 4096,
+        computeConfig: const InferenceComputeConfig(
+          mode: ComputeBackendMode.vulkan,
+          gpuLayers: 16,
+        ),
+      );
+
+      expect(adapter.loadCalls.length, 1);
+      expect(adapter.loadCalls.single.device, llamadart.ComputeDevice.gpu);
+      expect(
+        adapter.loadCalls.single.preferredBackend,
+        llamadart.GpuBackend.vulkan,
+      );
+      expect(adapter.loadCalls.single.gpuLayers, 16);
+      expect(engine.lastLoadResult?.isVulkanActive, isTrue);
+      expect(engine.lastLoadResult?.resolvedGpuLayers, 16);
+      expect(engine.lastLoadResult?.gpuDeviceName, 'Adreno (TM) 740');
+
+      // Reloading with identical config is a no-op
+      await engine.load(
+        dummyModel.path,
+        contextLength: 4096,
+        computeConfig: const InferenceComputeConfig(
+          mode: ComputeBackendMode.vulkan,
+          gpuLayers: 16,
+        ),
+      );
+      expect(adapter.loadCalls.length, 1);
+
+      // Switching to CPU triggers unload + reload
+      await engine.load(
+        dummyModel.path,
+        contextLength: 4096,
+        computeConfig: const InferenceComputeConfig(
+          mode: ComputeBackendMode.cpu,
+        ),
+      );
+      expect(adapter.unloadCount, 1);
+      expect(adapter.loadCalls.length, 2);
+      expect(adapter.loadCalls.last.device, llamadart.ComputeDevice.cpu);
+      expect(adapter.loadCalls.last.gpuLayers, 0);
+    });
+
+    test('Falls back cleanly to CPU when Vulkan load throws unsupported error', () async {
+      final adapter = _FakeNativeAdapter(
+        listedDevices: const [
+          GpuDeviceSnapshot(
+            name: 'Vulkan0',
+            description: 'Samsung Xclipse 920',
+            backendName: 'vulkan',
+            isSoftwareRenderer: false,
+          ),
+        ],
+        throwOnGpuLoad: llamadart.LlamaUnsupportedException(
+          'Vulkan driver rejected device on Android',
+        ),
+      );
+      final engine = LlamaEngine(adapter: adapter);
+
+      await engine.load(
+        dummyModel.path,
+        contextLength: 4096,
+        computeConfig: const InferenceComputeConfig(
+          mode: ComputeBackendMode.vulkan,
+          gpuLayers: -1,
+        ),
+      );
+
+      expect(adapter.loadCalls.length, 2);
+      expect(adapter.loadCalls.first.device, llamadart.ComputeDevice.gpu);
+      expect(adapter.loadCalls.last.device, llamadart.ComputeDevice.cpu);
+      expect(adapter.loadCalls.last.gpuLayers, 0);
+      expect(engine.isLoaded, isTrue);
+      expect(engine.lastLoadResult?.effectiveBackend, 'CPU');
+      expect(engine.lastLoadResult?.fallbackTriggered, isTrue);
+      expect(engine.lastLoadResult?.fallbackReasonPt, isNotNull);
+    });
+
+    test('Collects TTFT and native prompt/eval throughput metrics on generation', () async {
+      final adapter = _FakeNativeAdapter(
+        listedDevices: const [
+          GpuDeviceSnapshot(
+            name: 'Vulkan0',
+            description: 'Adreno (TM) 750',
+            backendName: 'vulkan',
+            isSoftwareRenderer: false,
+          ),
+        ],
+        backendNameAfterLoad: 'Vulkan',
+        resolvedLayersAfterLoad: 28,
+        perfData: const llamadart.BackendPerfContextData(
+          loadMs: 280,
+          promptEvalMs: 250,
+          evalMs: 1000,
+          sampleMs: 12,
+          promptEvalTokens: 100,
+          evalTokens: 40,
+          sampleCount: 40,
+          reusedGraphs: 1,
+        ),
+      );
+      final engine = LlamaEngine(adapter: adapter);
+
+      await engine.load(
+        dummyModel.path,
+        contextLength: 4096,
+        computeConfig: const InferenceComputeConfig(
+          mode: ComputeBackendMode.vulkan,
+          gpuLayers: 28,
+        ),
+      );
+
+      final out = await engine
+          .generate(
+            const [ChatTurn(role: MessageRole.user, content: 'Oi')],
+            const GenerationParams(seed: 42, temperature: 0.0),
+          )
+          .join();
+
+      expect(out, 'Olá mundo');
+      expect(engine.lastTokensPerSecond, closeTo(40.0, 0.01));
+      expect(engine.lastPerfMetrics, isNotNull);
+      expect(engine.lastPerfMetrics!.promptTokensPerSec, closeTo(400.0, 0.01));
+      expect(engine.lastPerfMetrics!.evalTokensPerSec, closeTo(40.0, 0.01));
+      expect(engine.lastPerfMetrics!.resolvedGpuLayers, 28);
+      expect(engine.lastPerfMetrics!.backendName, 'Vulkan');
+      expect(adapter.lastSeed, 42);
+    });
+  });
+}
+
+class _LoadInvocation {
+  final llamadart.ComputeDevice device;
+  final llamadart.GpuBackend preferredBackend;
+  final int gpuLayers;
+
+  const _LoadInvocation({
+    required this.device,
+    required this.preferredBackend,
+    required this.gpuLayers,
+  });
+}
+
+class _FakeNativeAdapter implements LlamaNativeAdapter {
+  final List<GpuDeviceSnapshot> listedDevices;
+  final String backendNameAfterLoad;
+  final int resolvedLayersAfterLoad;
+  final Object? throwOnGpuLoad;
+  final llamadart.BackendPerfContextData? perfData;
+
+  bool _ready = false;
+  final List<_LoadInvocation> loadCalls = [];
+  int unloadCount = 0;
+  int? lastSeed;
+
+  _FakeNativeAdapter({
+    this.listedDevices = const [],
+    this.backendNameAfterLoad = 'CPU',
+    this.resolvedLayersAfterLoad = 0,
+    this.throwOnGpuLoad,
+    this.perfData,
+  });
+
+  @override
+  bool get isReady => _ready;
+
+  @override
+  Future<void> loadModel(
+    String modelPath, {
+    required int contextSize,
+    required int threads,
+    required llamadart.ComputeDevice device,
+    required llamadart.GpuBackend preferredBackend,
+    required int gpuLayers,
+  }) async {
+    loadCalls.add(
+      _LoadInvocation(
+        device: device,
+        preferredBackend: preferredBackend,
+        gpuLayers: gpuLayers,
+      ),
+    );
+    if (device != llamadart.ComputeDevice.cpu && throwOnGpuLoad != null) {
+      throw throwOnGpuLoad!;
+    }
+    _ready = true;
+  }
+
+  @override
+  Future<void> unloadModel() async {
+    unloadCount++;
+    _ready = false;
+  }
+
+  @override
+  Future<void> dispose() async {
+    _ready = false;
+  }
+
+  @override
+  Future<List<GpuDeviceSnapshot>> listVulkanDevices() async => listedDevices;
+
+  @override
+  Future<String> getAvailableBackends() async =>
+      listedDevices.isNotEmpty ? 'CPU, Vulkan' : 'CPU';
+
+  @override
+  Future<String> getBackendName() async =>
+      loadCalls.last.device == llamadart.ComputeDevice.cpu
+          ? 'CPU'
+          : backendNameAfterLoad;
+
+  @override
+  Future<int?> getResolvedGpuLayers() async =>
+      loadCalls.last.device == llamadart.ComputeDevice.cpu
+          ? 0
+          : resolvedLayersAfterLoad;
+
+  @override
+  Future<llamadart.BackendPerfContextData?> getPerformanceContext() async =>
+      perfData;
+
+  @override
+  Stream<llamadart.LlamaCompletionChunk> createStream(
+    List<llamadart.LlamaChatMessage> messages, {
+    required llamadart.GenerationParams params,
+    required bool enableThinking,
+  }) async* {
+    lastSeed = params.seed;
+    yield llamadart.LlamaCompletionChunk(
+      id: '1',
+      object: 'chat.completion.chunk',
+      created: 0,
+      model: 'fake',
+      choices: [
+        llamadart.LlamaCompletionChunkChoice(
+          index: 0,
+          delta: llamadart.LlamaCompletionChunkDelta(content: 'Olá '),
+        ),
+      ],
+    );
+    yield llamadart.LlamaCompletionChunk(
+      id: '2',
+      object: 'chat.completion.chunk',
+      created: 0,
+      model: 'fake',
+      choices: [
+        llamadart.LlamaCompletionChunkChoice(
+          index: 0,
+          delta: llamadart.LlamaCompletionChunkDelta(content: 'mundo'),
+          finishReason: 'stop',
+        ),
+      ],
+    );
+  }
+
+  @override
+  void cancelGeneration() {}
 }

@@ -28,6 +28,7 @@ class GenerationParams {
   final double repeatPenalty;
   final int maxNewTokens;
   final bool disableThinking;
+  final int? seed;
 
   const GenerationParams({
     this.temperature = 0.6,
@@ -35,6 +36,7 @@ class GenerationParams {
     this.repeatPenalty = 1.1,
     this.maxNewTokens = 512,
     this.disableThinking = true,
+    this.seed,
   });
 }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../domain/models/chat_models.dart';
+import 'compute_config.dart';
 import 'llm_engine.dart';
 import 'think_tag_filter.dart';
 
@@ -8,14 +9,21 @@ import 'think_tag_filter.dart';
 class FakeEngine implements LlmEngine {
   bool _loaded = false;
   String? _loadedModelPath;
+  String? _loadedConfigSignature;
+  InferenceLoadResult? _lastLoadResult;
+  InferencePerfMetrics? _lastPerfMetrics;
   bool _cancelled = false;
   double? _lastTps;
   final Duration tokenDelay;
   final String Function(List<ChatTurn> turns)? customResponder;
+  final ComputeProbeResult? fakeProbeResult;
+  final bool simulateVulkanFailure;
 
   FakeEngine({
     this.tokenDelay = const Duration(milliseconds: 12),
     this.customResponder,
+    this.fakeProbeResult,
+    this.simulateVulkanFailure = false,
   });
 
   @override
@@ -28,13 +36,71 @@ class FakeEngine implements LlmEngine {
   double? get lastTokensPerSecond => _lastTps;
 
   @override
+  String? get loadedConfigSignature => _loadedConfigSignature;
+
+  @override
+  InferenceLoadResult? get lastLoadResult => _lastLoadResult;
+
+  @override
+  InferencePerfMetrics? get lastPerfMetrics => _lastPerfMetrics;
+
+  @override
+  Future<ComputeProbeResult> probeComputeDevices() async {
+    if (fakeProbeResult != null) return fakeProbeResult!;
+    return const ComputeProbeResult(
+      vulkanAvailable: false,
+      availableBackendsSummary: 'CPU (Fake)',
+      unavailabilityReasonPt: 'Ambiente simulado sem GPU Vulkan real.',
+    );
+  }
+
+  @override
   Future<void> load(
     String modelPath, {
     required int contextLength,
     int? threads,
+    InferenceComputeConfig? computeConfig,
   }) async {
+    final cfg = computeConfig ?? const InferenceComputeConfig();
     _loaded = true;
     _loadedModelPath = modelPath;
+    _loadedConfigSignature = '${cfg.signature}:ctx=$contextLength';
+
+    final probe = await probeComputeDevices();
+    final wantsVulkan = cfg.mode == ComputeBackendMode.vulkan ||
+        (cfg.mode == ComputeBackendMode.auto && probe.vulkanAvailable);
+
+    if (!wantsVulkan || cfg.gpuLayers == 0) {
+      _lastLoadResult = InferenceLoadResult(
+        requestedMode: cfg.mode,
+        effectiveBackend: 'CPU',
+        resolvedGpuLayers: 0,
+        loadMs: 45,
+      );
+      return;
+    }
+
+    if (simulateVulkanFailure || !probe.vulkanAvailable) {
+      _lastLoadResult = InferenceLoadResult(
+        requestedMode: cfg.mode,
+        effectiveBackend: 'CPU',
+        resolvedGpuLayers: 0,
+        fallbackTriggered: true,
+        fallbackReasonPt:
+            'GPU Vulkan simulada indisponível; alternado para CPU.',
+        loadMs: 60,
+      );
+      return;
+    }
+
+    final layers = cfg.gpuLayers < 0 ? 28 : cfg.gpuLayers;
+    _lastLoadResult = InferenceLoadResult(
+      requestedMode: cfg.mode,
+      effectiveBackend: 'Vulkan',
+      resolvedGpuLayers: layers,
+      loadMs: 35,
+      gpuDeviceName: probe.primaryHardwareVulkanDevice?.displayLabel,
+    );
   }
 
   @override
@@ -53,6 +119,7 @@ class FakeEngine implements LlmEngine {
     }
 
     final sw = Stopwatch()..start();
+    double? ttftMs;
     final reply = customResponder != null
         ? customResponder!(turns)
         : _buildContextualPtBrResponse(turns);
@@ -66,18 +133,33 @@ class FakeEngine implements LlmEngine {
         await Future<void>.delayed(tokenDelay);
       }
       if (_cancelled) break;
+      ttftMs ??= sw.elapsedMilliseconds.toDouble();
       final token = i == 0 ? words[i] : ' ${words[i]}';
       emitted++;
       yield token;
     }
 
     sw.stop();
+    final isVulkan = _lastLoadResult?.isVulkanActive ?? false;
+    final evalMs = isVulkan ? 350.0 : 900.0;
+    final promptMs = isVulkan ? 220.0 : 650.0;
     final elapsedSec = sw.elapsedMilliseconds / 1000.0;
     if (elapsedSec > 0 && emitted > 0) {
       _lastTps = emitted / elapsedSec;
     } else {
-      _lastTps = 18.5;
+      _lastTps = isVulkan ? 32.0 : 18.5;
     }
+
+    _lastPerfMetrics = InferencePerfMetrics(
+      loadMs: _lastLoadResult?.loadMs ?? 45,
+      ttftMs: ttftMs ?? (isVulkan ? 120.0 : 320.0),
+      promptTokens: 160,
+      promptEvalMs: promptMs,
+      evalTokens: emitted > 0 ? emitted : 24,
+      evalMs: evalMs,
+      backendName: _lastLoadResult?.effectiveBackend ?? 'CPU',
+      resolvedGpuLayers: _lastLoadResult?.resolvedGpuLayers ?? 0,
+    );
   }
 
   String _buildContextualPtBrResponse(List<ChatTurn> turns) {
@@ -115,5 +197,7 @@ class FakeEngine implements LlmEngine {
     _cancelled = true;
     _loaded = false;
     _loadedModelPath = null;
+    _loadedConfigSignature = null;
+    _lastLoadResult = null;
   }
 }
